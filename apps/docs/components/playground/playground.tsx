@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { createEmployees } from "@/examples/data";
 import { DataGrid } from "data-griddle";
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock";
 
@@ -11,15 +10,9 @@ import { Button } from "../ui/button";
 import { Select } from "../ui/select";
 import { Slider } from "../ui/slider";
 import { Switch } from "../ui/switch";
-import {
-  INITIAL_CONFIG,
-  buildColumns,
-  generateCode,
-  isEditable,
-} from "./config";
+import { INITIAL_CONFIG, generateCode } from "./config";
+import { usePlaygroundGrid } from "./use-playground-grid";
 
-import type { Employee } from "@/examples/data";
-import type { CellCommit } from "data-griddle";
 import type { ReactNode } from "react";
 import type { SelectOption } from "../ui/select";
 import type { PlaygroundConfig, RowCount, RowsState } from "./config";
@@ -56,10 +49,7 @@ type BooleanKey = {
 // One grid that never remounts: every control is a prop change, so updates show up live.
 export function Playground() {
   const [config, setConfig] = useState(INITIAL_CONFIG);
-  // Rows are regenerated only by the row count control and reset; edits commit here.
-  const [rows, setRows] = useState(() =>
-    createEmployees(INITIAL_CONFIG.rowCount)
-  );
+  const { gridProps, regenerateRows } = usePlaygroundGrid(config);
 
   const set = <K extends keyof PlaygroundConfig>(
     key: K,
@@ -68,28 +58,9 @@ export function Playground() {
 
   const setRowCount = (count: RowCount) => {
     set("rowCount", count);
-    setRows(createEmployees(count));
+    regenerateRows(count);
   };
 
-  const commit = ({ rowId, columnId, nextValue }: CellCommit<Employee>) =>
-    setRows((current) =>
-      current.map((row) =>
-        row.id === rowId ? { ...row, [columnId]: nextValue } : row
-      )
-    );
-
-  const { frozenLeft, frozenRight, editableText, editableSelect } = config;
-  const columns = useMemo(
-    () =>
-      buildColumns({
-        ...INITIAL_CONFIG,
-        frozenLeft,
-        frozenRight,
-        editableText,
-        editableSelect,
-      }).map(({ column }) => column),
-    [frozenLeft, frozenRight, editableText, editableSelect]
-  );
   const code = useMemo(() => generateCode(config), [config]);
 
   const toggle = (key: BooleanKey, label: ReactNode) => (
@@ -166,7 +137,7 @@ export function Playground() {
         <Button
           onClick={() => {
             setConfig(INITIAL_CONFIG);
-            setRows(createEmployees(INITIAL_CONFIG.rowCount));
+            regenerateRows(INITIAL_CONFIG.rowCount);
           }}
           className="self-start"
         >
@@ -175,24 +146,7 @@ export function Playground() {
       </form>
       <figure className="bg-fd-card mt-4 overflow-hidden rounded-xl border">
         <div className="demo-preview h-[520px]">
-          <DataGrid
-            aria-label="Employees"
-            rows={
-              config.rowsState === "rows"
-                ? rows
-                : config.rowsState === "empty"
-                  ? []
-                  : null
-            }
-            columns={columns}
-            getRowId={(row) => row.id}
-            loading={config.loading}
-            rowHeight={config.rowHeight}
-            enableRowSelection={config.enableRowSelection}
-            reorderable={config.reorderable}
-            resizable={config.resizable}
-            onCellCommit={isEditable(config) ? commit : undefined}
-          />
+          <DataGrid aria-label="Employees" {...gridProps} />
         </div>
         {/* The generated file is always longer than the peek, so it always collapses. */}
         <DemoCode collapsible>
