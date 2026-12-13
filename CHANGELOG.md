@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/davidng10/react-data-griddle/compare/0.1.0...v0.2.0) (2026-12-13)
+
+
+### Features
+
+* **development:** create dev sandbox for ease of development ([#9](https://github.com/davidng10/react-data-griddle/issues/9)) ([ede728e](https://github.com/davidng10/react-data-griddle/commit/ede728ea4e7094067dc818e16da2fc898c300260))
+
 ## 0.1.0 — 2026-10-11
 
 Initial experimental release of Data Griddle - a React data grid. Public APIs.
