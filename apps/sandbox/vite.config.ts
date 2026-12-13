@@ -7,18 +7,20 @@ import type { Plugin } from "vite";
 const repoRoot = resolve(import.meta.dirname, "../..");
 const library = resolve(repoRoot, "packages/data-griddle/src");
 
-// The grid creates its stores once and Fast Refresh keeps them, so an edit to a store needs a
-// remount to take effect. The normal hot update still happens.
-function storeRemount(): Plugin {
+// The grid creates its stores once and Fast Refresh keeps them, so a hot update would leave it
+// running the old store code. Reload the page instead. A remount from an HMR event is not enough:
+// it runs before React Refresh applies the new module.
+function reloadOnStoreEdit(): Plugin {
   return {
-    name: "sandbox-store-remount",
+    name: "sandbox-reload-on-store-edit",
     apply: "serve",
     hotUpdate({ file }) {
       if (
         file.includes("/packages/data-griddle/src/core/store/") &&
         !file.endsWith(".test.ts")
       ) {
-        this.environment.hot.send({ type: "custom", event: "sandbox:remount" });
+        this.environment.hot.send({ type: "full-reload" });
+        return [];
       }
     },
   };
@@ -28,7 +30,7 @@ function storeRemount(): Plugin {
 // the way a consumer does.
 export default defineConfig({
   root: import.meta.dirname,
-  plugins: [react(), storeRemount()],
+  plugins: [react(), reloadOnStoreEdit()],
   resolve: {
     alias: [
       { find: /^@\//, replacement: `${resolve(repoRoot, "apps/docs")}/` },
