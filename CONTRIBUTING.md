@@ -66,7 +66,8 @@ The control bar picks the view and the layout, and keeps both in the URL:
 
 Most edits to `packages/data-griddle/src/` apply in place and keep scroll and selection.
 An edit in `core/store/` reloads the page, because a mounted grid keeps the stores it
-started with. To reset the grid by hand, select **Remount**.
+started with. To reset the grid by hand, select **Remount**. In
+`pnpm dev:sandbox:dist`, every JavaScript edit reloads the page.
 
 `pnpm dev:sandbox` runs on the source, where the components import their own CSS. A
 missing `data-griddle/styles.css` import therefore shows up only in
@@ -75,10 +76,11 @@ missing `data-griddle/styles.css` import therefore shows up only in
 #### How edits reach the page
 
 The docs app imports the built `dist/`, the same files that consumers install, not
-the source. When you save a file in `src/`, the watcher rebuilds `dist/` and the
-page reloads. The reload resets the grid, so scroll, selection, and edits are lost.
-If a change doesn't appear, check the `data-griddle` output in the terminal for a
-build error.
+the source. When you save a file in `src/`, the watcher rebuilds `dist/` and Fast
+Refresh applies most edits in place, keeping scroll and selection. After an edit in
+`core/store/`, reload the page yourself: a mounted grid keeps running the old store
+code. If another change doesn't appear, check the `data-griddle` output in the terminal
+for a build error.
 
 A type error in `src/` stops `pnpm dev` from starting, because the first build emits
 type declarations. Fix the error and run `pnpm dev` again. Once the watcher is

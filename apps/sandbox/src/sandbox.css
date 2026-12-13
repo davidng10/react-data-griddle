@@ -35,27 +35,31 @@
   z-index: 10;
 }
 
+/* The unsized preset has no .frame-box rule on purpose: nothing may size it. */
 .frame-host {
   flex: 1;
   min-height: 0;
 }
-.frame-host[data-layout="unsized"],
 .frame-host[data-layout="fixed"],
-.frame-host[data-layout="resizable"] {
+.frame-host[data-layout="resizable"],
+.frame-host[data-layout="unsized"] {
   overflow: auto;
 }
 
-.frame-full {
+.frame-host[data-layout="full"] > .frame-box {
   height: 100%;
 }
 
-.frame-flex {
+.frame-host[data-layout="flex"] {
   display: flex;
   flex-direction: column;
-  height: 100%;
 }
-.frame-flex-header,
-.frame-flex-footer {
+.frame-host[data-layout="flex"] > .frame-box {
+  flex: 1;
+  min-height: 0;
+}
+.frame-header,
+.frame-footer {
   display: flex;
   flex: none;
   align-items: center;
@@ -65,21 +69,17 @@
     12px/1.5 system-ui,
     sans-serif;
 }
-.frame-flex-header {
+.frame-header {
   height: 48px;
 }
-.frame-flex-footer {
+.frame-footer {
   height: 32px;
-}
-.frame-flex-content {
-  flex: 1;
-  min-height: 0;
 }
 
 .frame-host[data-layout="fixed"] {
   display: flex;
 }
-.frame-fixed {
+.frame-host[data-layout="fixed"] > .frame-box {
   flex: none;
   width: 800px;
   height: 400px;
@@ -87,25 +87,20 @@
   overflow: hidden;
 }
 
-.frame-resizable {
-  position: relative;
-  width: fit-content;
-  padding: 24px;
-}
-.frame-resizable-size {
-  position: absolute;
-  top: 4px;
-  right: 24px;
-  font:
-    12px/1.5 system-ui,
-    sans-serif;
-}
-.frame-resizable-box {
+.frame-host[data-layout="resizable"] > .frame-box {
   box-sizing: border-box;
   width: 800px;
   min-width: 200px;
   height: 480px;
   min-height: 120px;
+  margin: 0 24px 24px;
   overflow: hidden;
   resize: both;
+}
+.frame-size {
+  display: block;
+  padding: 4px 24px 2px;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
 }

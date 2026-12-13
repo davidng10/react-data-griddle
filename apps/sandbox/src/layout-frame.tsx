@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { ReactNode } from "react";
 import type { LayoutId } from "./url-state";
 
-/** Hosts a view in one of the layout presets, below the control bar. */
+/**
+ * Hosts a view in one of the layout presets, below the control bar. Every preset renders the view at
+ * the same place in the tree, so switching layouts keeps its state.
+ */
 export function LayoutFrame({
   layout,
   children,
@@ -11,63 +14,36 @@ export function LayoutFrame({
   layout: LayoutId;
   children: ReactNode;
 }) {
-  return (
-    <main className="frame-host" data-layout={layout}>
-      <Frame layout={layout}>{children}</Frame>
-    </main>
-  );
-}
-
-function Frame({
-  layout,
-  children,
-}: {
-  layout: LayoutId;
-  children: ReactNode;
-}) {
-  switch (layout) {
-    case "full":
-      return <div className="frame-full">{children}</div>;
-    case "flex":
-      return (
-        <div className="frame-flex">
-          <header className="frame-flex-header">Header</header>
-          <div className="frame-flex-content">{children}</div>
-          <footer className="frame-flex-footer">Footer</footer>
-        </div>
-      );
-    case "fixed":
-      return <div className="frame-fixed">{children}</div>;
-    case "resizable":
-      return <ResizableFrame>{children}</ResizableFrame>;
-    case "unsized":
-      // Nothing may size this one: it shows the grid in a parent with no height.
-      return <div>{children}</div>;
-  }
-}
-
-function ResizableFrame({ children }: { children: ReactNode }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState("");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = boxRef.current;
-    if (!box) return;
+    if (layout !== "resizable" || !box) return;
     const observer = new ResizeObserver(() =>
       setSize(`${box.offsetWidth}×${box.offsetHeight}`)
     );
     observer.observe(box);
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+      // Dragging the corner sets an inline size, which must not carry over to the next preset.
+      box.style.width = "";
+      box.style.height = "";
+    };
+  }, [layout]);
 
   return (
-    <div className="frame-resizable">
-      <output className="frame-resizable-size" aria-label="Frame size">
-        {size}
-      </output>
-      <div ref={boxRef} className="frame-resizable-box">
+    <main className="frame-host" data-layout={layout}>
+      {layout === "flex" && <header className="frame-header">Header</header>}
+      {layout === "resizable" && (
+        <output className="frame-size" aria-label="Frame size">
+          {size}
+        </output>
+      )}
+      <div ref={boxRef} className="frame-box">
         {children}
       </div>
-    </div>
+      {layout === "flex" && <footer className="frame-footer">Footer</footer>}
+    </main>
   );
 }

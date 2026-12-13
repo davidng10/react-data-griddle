@@ -9,15 +9,17 @@ const library = resolve(repoRoot, "packages/data-griddle/src");
 
 // The grid creates its stores once and Fast Refresh keeps them, so a hot update would leave it
 // running the old store code. Reload the page instead. A remount from an HMR event is not enough:
-// it runs before React Refresh applies the new module.
+// it runs before React Refresh applies the new module. The built bundle doesn't show which source file
+// changed, so in dist mode every rebuild reloads.
 function reloadOnStoreEdit(): Plugin {
   return {
     name: "sandbox-reload-on-store-edit",
     apply: "serve",
     hotUpdate({ file }) {
       if (
-        file.includes("/packages/data-griddle/src/core/store/") &&
-        !file.endsWith(".test.ts")
+        (file.includes("/packages/data-griddle/src/core/store/") &&
+          !file.endsWith(".test.ts")) ||
+        file.endsWith("/packages/data-griddle/dist/index.js")
       ) {
         this.environment.hot.send({ type: "full-reload" });
         return [];
