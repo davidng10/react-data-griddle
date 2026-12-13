@@ -1,27 +1,44 @@
-import { DataGrid } from "data-griddle";
+import { useEffect, useState } from "react";
 
-import type { Column } from "data-griddle";
+import { ControlBar } from "./control-bar";
+import { LayoutFrame } from "./layout-frame";
+import { PlaygroundView } from "./playground-view";
+import { parseState, serializeState } from "./url-state";
 
-type Person = { id: number; name: string };
+import "./sandbox.css";
 
-const rows: Person[] = [
-  { id: 1, name: "Ada" },
-  { id: 2, name: "Grace" },
-  { id: 3, name: "Alan" },
-];
-
-const columns: Column<Person>[] = [
-  { id: "id", name: "ID", accessor: (row) => row.id },
-  { id: "name", name: "Name", accessor: (row) => row.name },
+const VIEWS = [
+  { id: "playground", label: "Playground", Component: PlaygroundView },
 ];
 
 export default function App() {
+  const [state, setState] = useState(() =>
+    parseState(
+      location.search,
+      VIEWS.map((view) => view.id)
+    )
+  );
+  // Changing the key remounts the view, so the grid creates its stores again.
+  const [mountKey, setMountKey] = useState(0);
+  const remount = () => setMountKey((key) => key + 1);
+
+  useEffect(() => {
+    history.replaceState(null, "", serializeState(state));
+  }, [state]);
+
+  const { Component: View } =
+    VIEWS.find((view) => view.id === state.view) ?? VIEWS[0];
+
   return (
-    <DataGrid
-      aria-label="People"
-      rows={rows}
-      columns={columns}
-      getRowId={(row) => row.id}
-    />
+    <ControlBar
+      state={state}
+      views={VIEWS}
+      onChange={setState}
+      onRemount={remount}
+    >
+      <LayoutFrame layout={state.layout}>
+        <View key={`${state.view}:${mountKey}`} />
+      </LayoutFrame>
+    </ControlBar>
   );
 }

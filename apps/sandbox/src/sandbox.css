@@ -1,0 +1,111 @@
+/* Page chrome only. Never select .dgr-* here, and keep inherited properties such as fonts off the
+   frames: the grid must render with only its own CSS. */
+.sandbox {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #d4d4d8;
+  background: #fafafa;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
+.control-bar[hidden] {
+  display: none;
+}
+.control-slot {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.control-bar-open {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 10;
+}
+
+.frame-host {
+  flex: 1;
+  min-height: 0;
+}
+.frame-host[data-layout="unsized"],
+.frame-host[data-layout="fixed"],
+.frame-host[data-layout="resizable"] {
+  overflow: auto;
+}
+
+.frame-full {
+  height: 100%;
+}
+
+.frame-flex {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.frame-flex-header,
+.frame-flex-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 12px;
+  background: #e4e4e7;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
+.frame-flex-header {
+  height: 48px;
+}
+.frame-flex-footer {
+  height: 32px;
+}
+.frame-flex-content {
+  flex: 1;
+  min-height: 0;
+}
+
+.frame-host[data-layout="fixed"] {
+  display: flex;
+}
+.frame-fixed {
+  flex: none;
+  width: 800px;
+  height: 400px;
+  margin: auto;
+  overflow: hidden;
+}
+
+.frame-resizable {
+  position: relative;
+  width: fit-content;
+  padding: 24px;
+}
+.frame-resizable-size {
+  position: absolute;
+  top: 4px;
+  right: 24px;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
+.frame-resizable-box {
+  box-sizing: border-box;
+  width: 800px;
+  min-width: 200px;
+  height: 480px;
+  min-height: 120px;
+  overflow: hidden;
+  resize: both;
+}
