@@ -25,10 +25,41 @@ Plan what goes into a release with issues and milestones.
 pnpm dev
 ```
 
-`pnpm dev` builds the library, watches `packages/data-griddle/src/`, and serves
-the docs site. Open `/docs/` for live demos. Pages live in
-`apps/docs/content/docs/` and the demos they render in `apps/docs/examples/`. The
-app imports the built `dist/`, so your edits appear after the watcher rebuilds.
+`pnpm dev` builds the library once, then runs two processes side by side:
+
+- `data-griddle`: watches `packages/data-griddle/src/` and rebuilds `dist/` on each
+  save.
+- `@data-griddle/docs`: serves the docs site, usually at
+  <http://localhost:3000/docs/>. Use the URL that `next dev` prints.
+
+#### See your change
+
+| To check                     | Open                         | Source                                  |
+| ---------------------------- | ---------------------------- | --------------------------------------- |
+| Core props on one large grid | `/docs/examples/playground/` | `apps/docs/components/playground/`      |
+| A feature, such as editing   | `/docs/features/<feature>/`  | demos in `apps/docs/examples/features/` |
+| Guides, such as styling      | `/docs/guide/<guide>/`       | demos in `apps/docs/examples/guide/`    |
+
+The Playground toggles row selection, reordering, resizing, frozen columns, editable
+cells, loading and empty states, row count, and row height. Custom renderers and
+editors, validation, custom checkboxes, imperative focus, and theming have demos
+only on their feature and guide pages.
+
+#### How edits reach the page
+
+The docs app imports the built `dist/`, the same files that consumers install, not
+the source. When you save a file in `src/`, the watcher rebuilds `dist/` and the
+page reloads. The reload resets the grid, so scroll, selection, and edits are lost.
+If a change doesn't appear, check the `data-griddle` output in the terminal for a
+build error.
+
+A type error in `src/` stops `pnpm dev` from starting, because the first build emits
+type declarations. Fix the error and run `pnpm dev` again. Once the watcher is
+running, it prints type errors and keeps watching, and the next clean save
+recovers.
+
+Unit tests and the browser-test harness run against the source instead. See
+[Write a browser test](#write-a-browser-test).
 
 For the rendering model and performance constraints, read [INTERNALS.md](INTERNALS.md).
 
