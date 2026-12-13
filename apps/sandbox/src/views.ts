@@ -8,7 +8,6 @@ export type ViewEntry = { id: string; label: string; Component: ComponentType };
 
 const EXAMPLES_ROOT = "../../docs/examples/";
 
-// Every docs example is built here, so an example that imports docs-only modules fails the build.
 const examples = import.meta.glob<{ default: ComponentType }>(
   "../../docs/examples/**/*.tsx"
 );

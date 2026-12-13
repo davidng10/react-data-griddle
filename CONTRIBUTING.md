@@ -50,8 +50,8 @@ only on their feature and guide pages. The sandbox can open each of those demos 
 
 Files in `apps/docs/examples/` may import only `react`, `data-griddle` (including
 `data-griddle/styles.css`), and relative paths inside `apps/docs/examples/`. This keeps
-each example ready to copy and paste. The sandbox builds every example in CI, so one
-that imports `next/*` or `@/components/*` fails the static checks.
+each example ready to copy and paste. ESLint rejects any other import, such as
+`next/*` or `@/components/*`, on commit and in CI.
 
 #### Use the sandbox
 
