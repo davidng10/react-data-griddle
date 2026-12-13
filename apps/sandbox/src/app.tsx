@@ -1,15 +1,11 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import { ControlBar } from "./control-bar";
 import { LayoutFrame } from "./layout-frame";
-import { PlaygroundView } from "./playground-view";
 import { parseState, serializeState } from "./url-state";
+import { VIEWS } from "./views";
 
 import "./sandbox.css";
-
-const VIEWS = [
-  { id: "playground", label: "Playground", Component: PlaygroundView },
-];
 
 export default function App() {
   const [state, setState] = useState(() =>
@@ -37,7 +33,9 @@ export default function App() {
       onRemount={remount}
     >
       <LayoutFrame layout={state.layout}>
-        <View key={`${state.view}:${mountKey}`} />
+        <Suspense fallback={null}>
+          <View key={`${state.view}:${mountKey}`} />
+        </Suspense>
       </LayoutFrame>
     </ControlBar>
   );
