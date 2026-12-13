@@ -36,17 +36,17 @@ Plan what goes into a release with issues and milestones.
 
 #### See your change
 
-| To check                                                                  | Open                                              | Source                                  |
-| ------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------- |
-| The grid alone, on the source, with layout presets and every docs example | `http://localhost:5173/`, from `pnpm dev:sandbox` | `apps/sandbox/`                         |
-| Core props on one large grid                                              | `/docs/examples/playground/`                      | `apps/docs/components/playground/`      |
-| A feature, such as editing                                                | `/docs/features/<feature>/`                       | demos in `apps/docs/examples/features/` |
-| Guides, such as styling                                                   | `/docs/guide/<guide>/`                            | demos in `apps/docs/examples/guide/`    |
+| To check                                           | Open                                              | Source                                  |
+| -------------------------------------------------- | ------------------------------------------------- | --------------------------------------- |
+| The grid alone, on the source, with layout presets | `http://localhost:5173/`, from `pnpm dev:sandbox` | `apps/sandbox/`                         |
+| Core props on one large grid                       | `/docs/examples/playground/`                      | `apps/docs/components/playground/`      |
+| A feature, such as editing                         | `/docs/features/<feature>/`                       | demos in `apps/docs/examples/features/` |
+| Guides, such as styling                            | `/docs/guide/<guide>/`                            | demos in `apps/docs/examples/guide/`    |
 
 The Playground toggles row selection, reordering, resizing, frozen columns, editable
 cells, loading and empty states, row count, and row height. Custom renderers and
 editors, validation, custom checkboxes, imperative focus, and theming have demos
-only on their feature and guide pages. The sandbox can open each of those demos too.
+only on their feature and guide pages.
 
 Files in `apps/docs/examples/` may import only `react`, `data-griddle` (including
 `data-griddle/styles.css`), and relative paths inside `apps/docs/examples/`. This keeps
@@ -56,13 +56,10 @@ each example ready to copy and paste. ESLint rejects any other import, such as
 #### Use the sandbox
 
 The sandbox renders the grid with only its own CSS, without the docs layout or styles.
-The control bar picks the view and the layout, and keeps both in the URL:
-
-- `?view=` is `playground`, or `example:` and a path under `apps/docs/examples/`, such
-  as `example:features/selection`.
-- `?layout=` is `full`, `flex`, `fixed`, `resizable`, or `unsized`. The `unsized`
-  preset shows what happens when the grid's parent has no height: the grid grows to fit
-  every row, so nothing is virtualized. Keep the row count low there.
+It has the same toggles as the docs Playground, and a layout picker that keeps its
+choice in the URL. `?layout=` is `full`, `flex`, `fixed`, `resizable`, or `unsized`. The
+`unsized` preset shows what happens when the grid's parent has no height: the grid grows
+to fit every row, so nothing is virtualized. Keep the row count low there.
 
 Most edits to `packages/data-griddle/src/` apply in place and keep scroll and selection.
 An edit in `core/store/` reloads the page, because a mounted grid keeps the stores it

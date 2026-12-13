@@ -17,8 +17,8 @@ packages/data-griddle/src/internal/                  shared layout, styling, and
 ```
 
 `apps/docs/` is the docs site. Its pages in `apps/docs/content/docs/` render the demos in
-`apps/docs/examples/`. `apps/sandbox/` is the dev sandbox, which mounts the library source and those
-demos without docs styling. `fixtures/shared/Example.tsx` holds the public-API scenarios that the
+`apps/docs/examples/`. `apps/sandbox/` is the dev sandbox, which mounts the library source and the
+docs Playground setup without docs styling. `fixtures/shared/Example.tsx` holds the public-API scenarios that the
 consumer checks copy into packed consumers. None of these ship in the package. See the
 [package verification guide](./docs/PACKAGE_VERIFICATION.md) for what the checks cover and how to
 run them.

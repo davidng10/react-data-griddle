@@ -4,18 +4,16 @@ import { ControlSlotContext } from "./control-slot";
 import { LAYOUT_IDS } from "./url-state";
 
 import type { ReactNode } from "react";
-import type { LayoutId, SandboxState } from "./url-state";
+import type { LayoutId } from "./url-state";
 
 export function ControlBar({
-  state,
-  views,
-  onChange,
+  layout,
+  onLayoutChange,
   onRemount,
   children,
 }: {
-  state: SandboxState;
-  views: { id: string; label: string }[];
-  onChange(state: SandboxState): void;
+  layout: LayoutId;
+  onLayoutChange(layout: LayoutId): void;
   onRemount(): void;
   children: ReactNode;
 }) {
@@ -27,27 +25,10 @@ export function ControlBar({
       {/* Hidden rather than unmounted, so the slot and the controls in it survive. */}
       <div className="control-bar" hidden={collapsed}>
         <label>
-          View{" "}
-          <select
-            value={state.view}
-            onChange={(event) =>
-              onChange({ ...state, view: event.target.value })
-            }
-          >
-            {views.map(({ id, label }) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           Layout{" "}
           <select
-            value={state.layout}
-            onChange={(event) =>
-              onChange({ ...state, layout: event.target.value as LayoutId })
-            }
+            value={layout}
+            onChange={(event) => onLayoutChange(event.target.value as LayoutId)}
           >
             {LAYOUT_IDS.map((id) => (
               <option key={id} value={id}>
