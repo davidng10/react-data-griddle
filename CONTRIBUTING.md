@@ -21,14 +21,71 @@ Plan what goes into a release with issues and milestones.
 
 ### 2. Run the dev app
 
-```bash
-pnpm dev
-```
+| Run                     | To                                                              |
+| ----------------------- | --------------------------------------------------------------- |
+| `pnpm dev:sandbox`      | iterate on the source, with the grid alone on the page          |
+| `pnpm dev:sandbox:dist` | check the built package in the same sandbox (macOS, Linux only) |
+| `pnpm dev`              | work on docs pages, or see the grid inside them                 |
 
-`pnpm dev` builds the library, watches `packages/data-griddle/src/`, and serves
-the docs site. Open `/docs/` for live demos. Pages live in
-`apps/docs/content/docs/` and the demos they render in `apps/docs/examples/`. The
-app imports the built `dist/`, so your edits appear after the watcher rebuilds.
+`pnpm dev` builds the library once, then runs two processes side by side:
+
+- `data-griddle`: watches `packages/data-griddle/src/` and rebuilds `dist/` on each
+  save.
+- `@data-griddle/docs`: serves the docs site, usually at
+  <http://localhost:3000/docs/>. Use the URL that `next dev` prints.
+
+#### See your change
+
+| To check                                           | Open                                              | Source                                  |
+| -------------------------------------------------- | ------------------------------------------------- | --------------------------------------- |
+| The grid alone, on the source, with layout presets | `http://localhost:5173/`, from `pnpm dev:sandbox` | `apps/sandbox/`                         |
+| Core props on one large grid                       | `/docs/examples/playground/`                      | `apps/docs/components/playground/`      |
+| A feature, such as editing                         | `/docs/features/<feature>/`                       | demos in `apps/docs/examples/features/` |
+| Guides, such as styling                            | `/docs/guide/<guide>/`                            | demos in `apps/docs/examples/guide/`    |
+
+The Playground toggles row selection, reordering, resizing, frozen columns, editable
+cells, loading and empty states, row count, and row height. Custom renderers and
+editors, validation, custom checkboxes, imperative focus, and theming have demos
+only on their feature and guide pages.
+
+Files in `apps/docs/examples/` may import only `react`, `data-griddle` (including
+`data-griddle/styles.css`), and relative paths inside `apps/docs/examples/`. This keeps
+each example ready to copy and paste. ESLint rejects any other import, such as
+`next/*` or `@/components/*`, on commit and in CI.
+
+#### Use the sandbox
+
+The sandbox renders the grid with only its own CSS, without the docs layout or styles.
+It has the same toggles as the docs Playground, and a layout picker that keeps its
+choice in the URL. `?layout=` is `full`, `flex`, `fixed`, `resizable`, or `unsized`. The
+`unsized` preset shows what happens when the grid's parent has no height: the grid grows
+to fit every row, so nothing is virtualized. Keep the row count low there.
+
+Most edits to `packages/data-griddle/src/` apply in place and keep scroll and selection.
+An edit in `core/store/` reloads the page, because a mounted grid keeps the stores it
+started with. To reset the grid by hand, select **Remount**. In
+`pnpm dev:sandbox:dist`, every JavaScript edit reloads the page.
+
+`pnpm dev:sandbox` runs on the source, where the components import their own CSS. A
+missing `data-griddle/styles.css` import therefore shows up only in
+`pnpm dev:sandbox:dist` or `pnpm check:consumers`.
+
+#### How edits reach the page
+
+The docs app imports the built `dist/`, the same files that consumers install, not
+the source. When you save a file in `src/`, the watcher rebuilds `dist/` and Fast
+Refresh applies most edits in place, keeping scroll and selection. After an edit in
+`core/store/`, reload the page yourself: a mounted grid keeps running the old store
+code. If another change doesn't appear, check the `data-griddle` output in the terminal
+for a build error.
+
+A type error in `src/` stops `pnpm dev` from starting, because the first build emits
+type declarations. Fix the error and run `pnpm dev` again. Once the watcher is
+running, it prints type errors and keeps watching, and the next clean save
+recovers.
+
+Unit tests and the browser-test harness run against the source instead. See
+[Write a browser test](#write-a-browser-test).
 
 For the rendering model and performance constraints, read [INTERNALS.md](INTERNALS.md).
 
@@ -80,12 +137,12 @@ Open the pull request against `main`. Give it a
 
 CI checks the title and runs four jobs in parallel. Each job has a local command:
 
-| CI job           | Local command           | What it runs                                      | Tests the |
-| ---------------- | ----------------------- | ------------------------------------------------- | --------- |
-| Static checks    | `pnpm verify:static`    | library and docs build, ESLint, types, Prettier   | both      |
-| Unit tests       | `pnpm verify:unit`      | Vitest in Node, jsdom, and SSR projects           | source    |
-| Browser checks   | `pnpm verify:e2e`       | Playwright scenarios for touch, editing, reorder  | source    |
-| Packed consumers | `pnpm verify:consumers` | packed tarballs in isolated Vite and Next.js apps | package   |
+| CI job           | Local command           | What it runs                                              | Tests the |
+| ---------------- | ----------------------- | --------------------------------------------------------- | --------- |
+| Static checks    | `pnpm verify:static`    | library, docs, and sandbox build, ESLint, types, Prettier | both      |
+| Unit tests       | `pnpm verify:unit`      | Vitest in Node, jsdom, and SSR projects                   | source    |
+| Browser checks   | `pnpm verify:e2e`       | Playwright scenarios for touch, editing, reorder          | source    |
+| Packed consumers | `pnpm verify:consumers` | packed tarballs in isolated Vite and Next.js apps         | package   |
 
 For what the packed-consumers job checks, read
 [PACKAGE_VERIFICATION.md](docs/PACKAGE_VERIFICATION.md). Only CI decides whether a

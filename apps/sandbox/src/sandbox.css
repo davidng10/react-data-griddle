@@ -1,0 +1,106 @@
+/* Page chrome only. Never select .dgr-* here, and keep inherited properties such as fonts off the
+   frames: the grid must render with only its own CSS. */
+.sandbox {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #d4d4d8;
+  background: #fafafa;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
+.control-bar[hidden] {
+  display: none;
+}
+.control-slot {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.control-bar-open {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 10;
+}
+
+/* The unsized preset has no .frame-box rule on purpose: nothing may size it. */
+.frame-host {
+  flex: 1;
+  min-height: 0;
+}
+.frame-host[data-layout="fixed"],
+.frame-host[data-layout="resizable"],
+.frame-host[data-layout="unsized"] {
+  overflow: auto;
+}
+
+.frame-host[data-layout="full"] > .frame-box {
+  height: 100%;
+}
+
+.frame-host[data-layout="flex"] {
+  display: flex;
+  flex-direction: column;
+}
+.frame-host[data-layout="flex"] > .frame-box {
+  flex: 1;
+  min-height: 0;
+}
+.frame-header,
+.frame-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 12px;
+  background: #e4e4e7;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
+.frame-header {
+  height: 48px;
+}
+.frame-footer {
+  height: 32px;
+}
+
+.frame-host[data-layout="fixed"] {
+  display: flex;
+}
+.frame-host[data-layout="fixed"] > .frame-box {
+  flex: none;
+  width: 800px;
+  height: 400px;
+  margin: auto;
+  overflow: hidden;
+}
+
+.frame-host[data-layout="resizable"] > .frame-box {
+  box-sizing: border-box;
+  width: 800px;
+  min-width: 200px;
+  height: 480px;
+  min-height: 120px;
+  margin: 0 24px 24px;
+  overflow: hidden;
+  resize: both;
+}
+.frame-size {
+  display: block;
+  padding: 4px 24px 2px;
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+}
