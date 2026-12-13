@@ -21,9 +21,11 @@ Plan what goes into a release with issues and milestones.
 
 ### 2. Run the dev app
 
-```bash
-pnpm dev
-```
+| Run                     | To                                                              |
+| ----------------------- | --------------------------------------------------------------- |
+| `pnpm dev:sandbox`      | iterate on the source, with the grid alone on the page          |
+| `pnpm dev:sandbox:dist` | check the built package in the same sandbox (macOS, Linux only) |
+| `pnpm dev`              | work on docs pages, or see the grid inside them                 |
 
 `pnpm dev` builds the library once, then runs two processes side by side:
 
@@ -34,16 +36,41 @@ pnpm dev
 
 #### See your change
 
-| To check                     | Open                         | Source                                  |
-| ---------------------------- | ---------------------------- | --------------------------------------- |
-| Core props on one large grid | `/docs/examples/playground/` | `apps/docs/components/playground/`      |
-| A feature, such as editing   | `/docs/features/<feature>/`  | demos in `apps/docs/examples/features/` |
-| Guides, such as styling      | `/docs/guide/<guide>/`       | demos in `apps/docs/examples/guide/`    |
+| To check                                                                  | Open                                              | Source                                  |
+| ------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------- |
+| The grid alone, on the source, with layout presets and every docs example | `http://localhost:5173/`, from `pnpm dev:sandbox` | `apps/sandbox/`                         |
+| Core props on one large grid                                              | `/docs/examples/playground/`                      | `apps/docs/components/playground/`      |
+| A feature, such as editing                                                | `/docs/features/<feature>/`                       | demos in `apps/docs/examples/features/` |
+| Guides, such as styling                                                   | `/docs/guide/<guide>/`                            | demos in `apps/docs/examples/guide/`    |
 
 The Playground toggles row selection, reordering, resizing, frozen columns, editable
 cells, loading and empty states, row count, and row height. Custom renderers and
 editors, validation, custom checkboxes, imperative focus, and theming have demos
-only on their feature and guide pages.
+only on their feature and guide pages. The sandbox can open each of those demos too.
+
+Files in `apps/docs/examples/` may import only `react`, `data-griddle` (including
+`data-griddle/styles.css`), and relative paths inside `apps/docs/examples/`. This keeps
+each example ready to copy and paste. The sandbox builds every example in CI, so one
+that imports `next/*` or `@/components/*` fails the static checks.
+
+#### Use the sandbox
+
+The sandbox renders the grid with only its own CSS, without the docs layout or styles.
+The control bar picks the view and the layout, and keeps both in the URL:
+
+- `?view=` is `playground`, or `example:` and a path under `apps/docs/examples/`, such
+  as `example:features/selection`.
+- `?layout=` is `full`, `flex`, `fixed`, `resizable`, or `unsized`. The `unsized`
+  preset shows what happens when the grid's parent has no height: the grid grows to fit
+  every row, so nothing is virtualized. Keep the row count low there.
+
+Most edits to `packages/data-griddle/src/` apply in place and keep scroll and selection.
+An edit in `core/store/` reloads the page, because a mounted grid keeps the stores it
+started with. To reset the grid by hand, select **Remount**.
+
+`pnpm dev:sandbox` runs on the source, where the components import their own CSS. A
+missing `data-griddle/styles.css` import therefore shows up only in
+`pnpm dev:sandbox:dist` or `pnpm check:consumers`.
 
 #### How edits reach the page
 
@@ -111,12 +138,12 @@ Open the pull request against `main`. Give it a
 
 CI checks the title and runs four jobs in parallel. Each job has a local command:
 
-| CI job           | Local command           | What it runs                                      | Tests the |
-| ---------------- | ----------------------- | ------------------------------------------------- | --------- |
-| Static checks    | `pnpm verify:static`    | library and docs build, ESLint, types, Prettier   | both      |
-| Unit tests       | `pnpm verify:unit`      | Vitest in Node, jsdom, and SSR projects           | source    |
-| Browser checks   | `pnpm verify:e2e`       | Playwright scenarios for touch, editing, reorder  | source    |
-| Packed consumers | `pnpm verify:consumers` | packed tarballs in isolated Vite and Next.js apps | package   |
+| CI job           | Local command           | What it runs                                              | Tests the |
+| ---------------- | ----------------------- | --------------------------------------------------------- | --------- |
+| Static checks    | `pnpm verify:static`    | library, docs, and sandbox build, ESLint, types, Prettier | both      |
+| Unit tests       | `pnpm verify:unit`      | Vitest in Node, jsdom, and SSR projects                   | source    |
+| Browser checks   | `pnpm verify:e2e`       | Playwright scenarios for touch, editing, reorder          | source    |
+| Packed consumers | `pnpm verify:consumers` | packed tarballs in isolated Vite and Next.js apps         | package   |
 
 For what the packed-consumers job checks, read
 [PACKAGE_VERIFICATION.md](docs/PACKAGE_VERIFICATION.md). Only CI decides whether a
