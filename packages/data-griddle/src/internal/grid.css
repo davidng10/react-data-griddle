@@ -368,7 +368,7 @@ select.dgr-editor-input {
 }
 .dgr-editor-actions button:focus-visible {
   outline: 2px solid var(--dgr-focus-color, #2563eb);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 .dgr-editor-host[data-default-editor] {
   top: 0;
@@ -386,15 +386,49 @@ select.dgr-editor-input {
 select.dgr-editor-input {
   min-height: calc(var(--dgr-editor-row-height, 32px) - 3px);
 }
+/* Structural: the tab floats outside the frame, positioned by EditorPortal. */
 .dgr-editor-actions {
+  position: absolute;
   display: flex;
-  gap: 4px;
-  padding: 4px;
+  width: max-content;
 }
-.dgr-editor-actions button {
-  min-height: 44px;
-  min-width: 44px;
+:where(.dgr-editor-actions) {
+  gap: 2px;
+  padding: 2px;
+  background: var(--dgr-editor-background, var(--dgr-background, #fff));
+  border: 1px solid var(--dgr-frozen-divider-color, #d6d3d1);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+/* Class selectors, not :where(): a host-page reset on `button` must not blank these. */
+.dgr-editor-actions > button {
+  box-sizing: border-box;
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
   font: inherit;
+  font-size: 0.923em;
+  white-space: nowrap;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.dgr-editor-actions > .dgr-editor-cancel:hover {
+  background: var(--dgr-header-background, #f5f5f4);
+}
+.dgr-editor-actions > .dgr-editor-save {
+  color: var(--dgr-editor-background, var(--dgr-background, #fff));
+  background: var(--dgr-focus-color, #2563eb);
+}
+@media (any-pointer: coarse) {
+  .dgr-editor-actions > button {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 14px;
+    font-size: 1em;
+  }
 }
 @media (forced-colors: active) {
   .dgr-selection-range {
@@ -416,13 +450,6 @@ select.dgr-editor-input {
     background: Highlight;
     forced-color-adjust: none;
   }
-}
-.dgr-editor-actions button {
-  color: inherit;
-  background: var(--dgr-background, #fff);
-  border: 1px solid var(--dgr-frozen-divider-color, #d6d3d1);
-  border-radius: 4px;
-  padding: 6px 10px;
 }
 .dgr-checkbox-target {
   display: flex;

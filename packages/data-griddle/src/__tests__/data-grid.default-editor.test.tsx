@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import "@testing-library/jest-dom/vitest";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { DataGrid } from "../data-grid";
 
@@ -78,5 +78,34 @@ describe("built-in editor frame", () => {
     expect(host).not.toHaveAttribute("data-default-editor");
     expect(host.style.width).toBe("");
     expect(host.querySelector(".dgr-editor-scroll")).toBeNull();
+  });
+});
+
+describe("built-in editor action tab", () => {
+  it("offers Cancel then Save, named by their text, outside the scrolling area", () => {
+    const { scroller } = renderGrid();
+    const host = open(scroller).closest<HTMLElement>(".dgr-editor-host")!;
+    const actions = host.querySelector<HTMLElement>(".dgr-editor-actions")!;
+    const buttons = within(actions).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Cancel", "Save"]);
+    expect(buttons[0]).toHaveClass("dgr-editor-cancel");
+    expect(buttons[1]).toHaveClass("dgr-editor-save");
+    expect(host.querySelector(".dgr-editor-scroll")!.contains(actions)).toBe(
+      false
+    );
+  });
+
+  it("takes the button text from the label props", () => {
+    const { scroller } = renderGrid({
+      editorSaveLabel: "Speichern",
+      editorCancelLabel: "Abbrechen",
+    });
+    open(scroller);
+    expect(screen.getByRole("button", { name: "Speichern" })).toHaveClass(
+      "dgr-editor-save"
+    );
+    expect(screen.getByRole("button", { name: "Abbrechen" })).toHaveClass(
+      "dgr-editor-cancel"
+    );
   });
 });

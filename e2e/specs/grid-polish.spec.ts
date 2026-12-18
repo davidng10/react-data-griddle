@@ -188,7 +188,8 @@ test("the built-in editor opens on the cell's walls without moving the text", as
     expect(frame.left).toBe(ring.left);
     expect(frame.top).toBe(ring.top);
     expect(frame.right).toBe(ring.right);
-    // The frame's bottom is checked once the actions float outside it (Task 8).
+    expect(frame.bottom - ring.bottom).toBeGreaterThanOrEqual(0);
+    expect(frame.bottom - ring.bottom).toBeLessThanOrEqual(1); // 1 only in the last row
     await expect(host).toHaveCSS("border-top-width", "2px");
     const draft = await host.locator("textarea").evaluate((el) => {
       const s = getComputedStyle(el);
@@ -202,4 +203,68 @@ test("the built-in editor opens on the cell's walls without moving the text", as
     expect(Math.abs(draft.middle - text.middle)).toBeLessThanOrEqual(1);
     await page.keyboard.press("Escape");
   }
+});
+
+test("the action tab hangs under the editor and survives a button reset", async ({
+  page,
+}) => {
+  await page.goto("/?s=grid-polish");
+  const grid = page.getByRole("grid", { name: "Polish" });
+  await grid.getByRole("gridcell", { name: "2", exact: true }).click(); // the 60px id column
+  await page.keyboard.press("Enter");
+  const frame = await rectOf(page.locator(".dgr-editor-host"));
+  const actions = page.locator(".dgr-editor-actions");
+  const tab = await rectOf(actions);
+  await expect(actions).toHaveAttribute("data-placement", "below");
+  expect(tab.top).toBe(frame.bottom + 3);
+  expect(tab.left).toBe(frame.left); // wider than the frame: left-aligned, grows rightwards
+  const save = page.getByRole("button", { name: "Save" });
+  await expect(save).toHaveCSS("background-color", "rgb(37, 99, 235)");
+  await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(save).toHaveCSS("height", "24px");
+  await page.keyboard.press("Escape");
+
+  await grid.getByRole("gridcell", { name: "Notes 2", exact: true }).click();
+  await page.keyboard.press("Enter");
+  const wide = await rectOf(page.locator(".dgr-editor-host"));
+  expect((await rectOf(actions)).right).toBeCloseTo(wide.right, 1); // right-aligned when it fits
+});
+
+test.describe("short viewport", () => {
+  test.use({ viewport: { width: 1100, height: 260 } });
+
+  test("the tab flips above, and stays reachable under a long draft", async ({
+    page,
+  }) => {
+    await page.goto("/?s=grid-polish&rows=6&h=236");
+    const grid = page.getByRole("grid", { name: "Polish" });
+    await grid.getByRole("gridcell", { name: "Notes 6", exact: true }).click();
+    await page.keyboard.press("Enter");
+    const actions = page.locator(".dgr-editor-actions");
+    await expect(actions).toHaveAttribute("data-placement", "above");
+    const frame = await rectOf(page.locator(".dgr-editor-host"));
+    expect((await rectOf(actions)).bottom).toBe(frame.top - 3);
+
+    const host = page.locator(".dgr-editor-host");
+    const textarea = host.locator("textarea");
+    await textarea.fill(Array(40).fill("line").join("\n"));
+    // The draft really is taller than the viewport, and the frame is capped and moved on screen.
+    expect(await textarea.evaluate((el) => el.scrollHeight)).toBeGreaterThan(
+      260
+    );
+    await expect
+      .poll(async () => (await rectOf(host)).bottom)
+      .toBeLessThanOrEqual(260);
+    const capped = await rectOf(host);
+    const tab = await rectOf(actions);
+    expect(tab.bottom <= capped.top - 3 || tab.top >= capped.bottom + 3).toBe(
+      true
+    );
+    const save = page.getByRole("button", { name: "Save" });
+    const box = (await save.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(260);
+    await save.click();
+    await expect(page.locator(".dgr-editor-host")).toHaveCount(0);
+  });
 });

@@ -20,6 +20,7 @@ import { useEditorTheme } from "../hooks/useEditorTheme";
 import { inertAttribute } from "../internal/inert";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
 import { FloatingTextEditor, NativeSelectEditor } from "./FloatingTextEditor";
+import { EDITOR_TAB_GAP, placeEditorTab } from "./editor-placement";
 
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import type {
@@ -54,6 +55,9 @@ export interface EditorPortalProps<T> {
   commitImplicit: () => void;
   cancel: () => void;
   commitAndMove: (dir: Direction) => void;
+  // Text (and accessible name) of the built-in editor's tab buttons.
+  saveLabel: string;
+  cancelLabel: string;
 }
 
 export function EditorPortal<T>(props: EditorPortalProps<T>) {
@@ -76,6 +80,8 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     commitImplicit,
     cancel,
     commitAndMove,
+    saveLabel,
+    cancelLabel,
   } = props;
 
   const edit = useSyncExternalStore(
@@ -94,6 +100,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       ? null
       : { ...edit.cell, rowIndex: editRowIndex };
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const actionsRef = useRef<HTMLDivElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const attachHost = useCallback((element: HTMLDivElement | null) => {
     hostRef.current = element;
@@ -210,21 +217,60 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
           : rect.x;
       host.style.visibility = "visible";
       const viewport = window.visualViewport;
-      const left = viewport?.offsetLeft ?? 0;
-      const top = viewport?.offsetTop ?? 0;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
       const availableWidth = viewport?.width ?? window.innerWidth;
       const availableHeight = viewport?.height ?? window.innerHeight;
+      // The built-in editor's tab hangs outside the frame; cap the frame so the tab always fits
+      // on screen beside it, however long the draft grows.
+      const tab = actionsRef.current;
+      const tabRect = tab?.getBoundingClientRect();
+      const tabSize = {
+        width: tabRect?.width ?? 0,
+        height: tabRect?.height ?? 0,
+      };
+      const frameMaxHeight = tab
+        ? Math.max(0, availableHeight - tabSize.height - EDITOR_TAB_GAP)
+        : availableHeight;
       host.style.maxWidth = `${availableWidth}px`;
-      host.style.maxHeight = `${availableHeight}px`;
+      host.style.maxHeight = `${frameMaxHeight}px`;
       const hostWidth = Math.min(
         host.getBoundingClientRect().width || rect.width,
         availableWidth
       );
       const hostHeight = Math.min(
         host.getBoundingClientRect().height || rect.height,
-        availableHeight
+        frameMaxHeight
       );
-      host.style.transform = `translate(${clamp(origin.left + x, left, left + availableWidth - hostWidth)}px, ${clamp(origin.top + y, top, top + availableHeight - hostHeight)}px)`;
+      const left = clamp(
+        origin.left + x,
+        viewportLeft,
+        viewportLeft + availableWidth - hostWidth
+      );
+      const top = clamp(
+        origin.top + y,
+        viewportTop,
+        viewportTop + availableHeight - hostHeight
+      );
+      if (!tab) {
+        host.style.transform = `translate(${left}px, ${top}px)`;
+        return;
+      }
+      const { frameTop, tabLeft, tabTop, placement } = placeEditorTab(
+        { left, top, width: hostWidth, height: hostHeight },
+        tabSize,
+        {
+          left: viewportLeft,
+          top: viewportTop,
+          width: availableWidth,
+          height: availableHeight,
+        }
+      );
+      host.style.transform = `translate(${left}px, ${frameTop}px)`;
+      // The tab is positioned against the host's padding box.
+      tab.style.left = `${tabLeft - left - host.clientLeft}px`;
+      tab.style.top = `${tabTop - frameTop - host.clientTop}px`;
+      tab.dataset.placement = placement;
     };
 
     place();
@@ -243,6 +289,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     window.visualViewport?.addEventListener("scroll", onScroll);
     const observer = new ResizeObserver(onScroll);
     if (hostRef.current) observer.observe(hostRef.current);
+    if (actionsRef.current) observer.observe(actionsRef.current);
     observer.observe(scroller);
     return () => {
       if (raf) cancelAnimationFrame(raf);
@@ -389,13 +436,14 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       {!column.renderEditor && (
         <div
           className="dgr-editor-actions"
+          ref={actionsRef}
           onPointerDown={(event) => event.preventDefault()}
         >
-          <button type="button" onClick={commit}>
-            Save edit
+          <button type="button" className="dgr-editor-cancel" onClick={cancel}>
+            {cancelLabel}
           </button>
-          <button type="button" onClick={cancel}>
-            Cancel edit
+          <button type="button" className="dgr-editor-save" onClick={commit}>
+            {saveLabel}
           </button>
         </div>
       )}

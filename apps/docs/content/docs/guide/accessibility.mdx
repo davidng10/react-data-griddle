@@ -71,8 +71,9 @@ Keyboard navigation, selection, and editing all work. The grid has no built-in a
 Built-in editors are named "Column name, row N". In the text editor, Enter saves and moves down,
 Shift+Enter inserts a newline, Tab and Shift+Tab save and move right or left, and Escape cancels.
 The editor ignores these keys while an IME composition is active, including the key-code 229
-fallback. The Save edit and Cancel edit buttons give touch users an explicit way to finish. A
-native select saves as soon as its value changes.
+fallback. The Cancel and Save buttons give touch users an explicit way to finish. Their text, which
+is also their accessible name, comes from `editorCancelLabel` and `editorSaveLabel`. A native
+select saves as soon as its value changes.
 
 When an explicit save fails validation, the editor stays open, links the error message to its
 input, and announces it. Leaving the default editor saves the draft, subject to validation, and an

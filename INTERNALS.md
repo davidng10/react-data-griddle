@@ -121,6 +121,12 @@ The active editor renders in a portal under `document.body`, so virtualization c
 and the scroll container can't clip it. The portal doesn't move with the grid, so `EditorPortal`
 repositions its host directly in the DOM on scroll and resize.
 
+Built-in editors are framed on the cell's wall rectangle. Their Cancel / Save tab is an absolutely
+positioned child of the host, so the host's `contains` checks (outside click, blur, focus
+restoration) still cover it. `placeEditorTab` puts it below the frame, then above, then below with
+the frame moved up, and clamps it to the visual viewport. The frame's height is capped first so the
+tab always fits beside it.
+
 A commit runs these steps:
 
 1. Parse the draft with `parseValue`, if the column has one.

@@ -95,6 +95,8 @@ function DataGridInner<T>(
     loading = false,
     loadingIndicator,
     loadingLabel = "Loading data",
+    editorSaveLabel = "Save",
+    editorCancelLabel = "Cancel",
     emptyContent = "No rows",
     columns,
     getRowId,
@@ -744,6 +746,8 @@ function DataGridInner<T>(
         commitImplicit={commitImplicit}
         cancel={cancelEdit}
         commitAndMove={commitAndMove}
+        saveLabel={editorSaveLabel}
+        cancelLabel={editorCancelLabel}
       />
     </div>
   );

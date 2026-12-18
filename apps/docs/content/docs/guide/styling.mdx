@@ -68,7 +68,7 @@ contrast, so check your own color pairs.
 | `--dgr-frozen-divider-color`       | `#d6d3d1`                                                    | Frozen dividers, header-row bottom edge, draft notice border    |
 | `--dgr-selection-background`       | `rgb(37 99 235 / 12%)`                                       | Range fill                                                      |
 | `--dgr-selection-border-color`     | `#2563eb`                                                    | Range outline                                                   |
-| `--dgr-focus-color`                | `#2563eb`                                                    | Active-cell outline and editor border                           |
+| `--dgr-focus-color`                | `#2563eb`                                                    | Active-cell outline, editor border, Save button                 |
 | `--dgr-resize-indicator-color`     | `#2563eb`                                                    | Resize guide                                                    |
 | `--dgr-reorder-indicator-color`    | `#2563eb`                                                    | Column drop guide                                               |
 | `--dgr-skeleton-background`        | `--dgr-background`, then `#fff`                              | Opaque skeleton backing                                         |
@@ -111,6 +111,8 @@ reset. Scope custom read-mode styles under your own root class. The active edito
 | `.dgr-editor-host[data-editing]`, `.dgr-editor-host[data-invalid]`                       | Active portal and validation-error state                   |
 | `.dgr-editor-input`, `.dgr-editor-error`                                                 | Built-in textarea/select and validation footer             |
 | `.dgr-editor-scroll`                                                                     | Scrolling wrapper around the built-in input and its error  |
+| `.dgr-editor-actions[data-placement="below\|above"]`                                     | Floating Cancel / Save tab of the built-in editors         |
+| `.dgr-editor-cancel`, `.dgr-editor-save`                                                 | Its two buttons                                            |
 | `.dgr-draft-notice`, `.dgr-draft-discard`                                                | Preserved draft with temporarily missing target            |
 | `.dgr-skeleton`, `.dgr-skeleton-bars`                                                    | Opaque backing and constant-node tiled alpha mask          |
 | `.dgr-loading-layer[data-grid-state="initial-loading"]`                                  | Initial skeleton presentation                              |

@@ -15,7 +15,11 @@ export interface EditorTabPlacement {
   placement: "below" | "above";
 }
 
-/** All boxes share one coordinate space (client coordinates; `viewport` is the visual viewport). */
+/**
+ * All boxes share one coordinate space (client coordinates; `viewport` is the visual viewport).
+ * The caller must first cap `frame.height` at `viewport.height - tab.height - EDITOR_TAB_GAP`;
+ * a taller frame can leave the tab below the viewport.
+ */
 export function placeEditorTab(
   frame: Box,
   tab: { width: number; height: number },
