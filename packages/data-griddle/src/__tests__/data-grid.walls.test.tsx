@@ -129,3 +129,31 @@ describe("overlays on the cell wall rectangle", () => {
     ).toBeTruthy();
   });
 });
+
+describe("closing wall marker", () => {
+  it("marks the zone that closes the grid's right side", () => {
+    const plain = renderGrid();
+    expect(
+      plain.container.querySelector('[data-zone="center"]')
+    ).toHaveAttribute("data-closing-wall");
+    plain.unmount();
+    const frozen = renderGrid({
+      columns: [
+        ...cols(),
+        {
+          id: "R0",
+          name: "R0",
+          width: 100,
+          frozen: "right",
+          accessor: (r: Row) => r.v,
+        },
+      ],
+    });
+    expect(
+      frozen.container.querySelector('[data-zone="right"]')
+    ).toHaveAttribute("data-closing-wall");
+    expect(
+      frozen.container.querySelector('[data-zone="center"]')
+    ).not.toHaveAttribute("data-closing-wall");
+  });
+});

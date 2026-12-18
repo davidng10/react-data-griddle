@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+import { countColor } from "./pixels";
+
 import type { Locator } from "@playwright/test";
+
+const MAGENTA: [number, number, number] = [255, 0, 255];
 
 test.use({ viewport: { width: 1100, height: 700 } });
 
@@ -113,4 +117,51 @@ test("keyboard moves keep the whole outline clear of the frozen bands and edges"
     await page.keyboard.press("ArrowDown");
     await check();
   }
+});
+
+test("the last column and last row are closed without growing the scroll area", async ({
+  page,
+}) => {
+  await page.goto("/?s=grid-polish");
+  const grid = page.getByRole("grid", { name: "Polish" });
+  expect(
+    await grid.evaluate((el) => [
+      el.scrollWidth - el.clientWidth,
+      el.scrollHeight - el.clientHeight,
+    ])
+  ).toEqual([0, 0]);
+  const last = await rectOf(
+    grid.getByRole("gridcell", { name: "Open", exact: true }).last()
+  );
+  // One pixel right of the last column, over the middle 20px of its last row.
+  expect(
+    await countColor(
+      page,
+      { x: last.right, y: last.top + 6, width: 1, height: 20 },
+      MAGENTA
+    )
+  ).toBe(20);
+  // One pixel under the last row.
+  expect(
+    await countColor(
+      page,
+      { x: last.left + 20, y: last.bottom, width: 20, height: 1 },
+      MAGENTA
+    )
+  ).toBe(20);
+
+  await page.goto("/?s=grid-polish&rows=0");
+  const header = await rectOf(
+    page
+      .getByRole("grid", { name: "Polish" })
+      .locator(".dgr-header-row")
+      .first()
+  );
+  expect(
+    await countColor(
+      page,
+      { x: header.left + 20, y: header.bottom, width: 40, height: 3 },
+      MAGENTA
+    )
+  ).toBe(0);
 });

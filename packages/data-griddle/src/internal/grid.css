@@ -314,6 +314,23 @@ select.dgr-editor-input {
   box-shadow: -1px 0 0 0 var(--dgr-frozen-divider-color, #d6d3d1);
 }
 
+/* Closing walls are shadows for the same reason: grid lines are each cell's left and top border,
+   so the last column and row need a line that takes no layout space. When the content fills or
+   overflows the frame, the scroller clips them and the frame border is the edge. A body with no
+   rows has zero height, so nothing is drawn under an empty header. */
+:where(.dgr-body) {
+  box-shadow: 0 1px 0 0 var(--dgr-cell-border-color, #f0efee);
+}
+:where(.dgr-zone[data-closing-wall] > .dgr-header-row) {
+  box-shadow: 1px 0 0 0 var(--dgr-header-border-color, #e7e5e4);
+}
+:where(.dgr-zone[data-closing-wall] > .dgr-body) {
+  box-shadow:
+    1px 0 0 0 var(--dgr-cell-border-color, #f0efee),
+    0 1px 0 0 var(--dgr-cell-border-color, #f0efee),
+    1px 1px 0 0 var(--dgr-cell-border-color, #f0efee);
+}
+
 /* Accessibility helpers have no geometry and do not duplicate cell content. */
 .dgr-semantic-rows {
   position: absolute;

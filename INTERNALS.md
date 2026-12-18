@@ -164,7 +164,7 @@ where possible so they have zero specificity. Inline styles hold calculated posi
 the shared hit-area widths, the generated mask geometry, and runtime state. The root also sets
 `position`, `isolation`, and `box-sizing` inline, after consumer styles, because the layout breaks
 without them. Cells and headers set `box-sizing` explicitly so their measurements hold without a
-global reset. Frozen dividers are shadows, so they take up no width. Skeletons repeat three
+global reset. Frozen dividers are shadows, so they take up no width. The closing walls right of the last column and under the last row are shadows too, on the bodies and on the header row of the zone marked `data-closing-wall`, so they never change the scroll size and are clipped when the content fills or overflows the frame. Skeletons repeat three
 alpha-mask tiles over a background color set in CSS, so the DOM size is the same for any row count.
 The tiles are SVG data URLs, and those can't read page CSS variables, which is why the color lives
 in the backing instead.
