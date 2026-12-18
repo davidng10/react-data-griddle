@@ -1,6 +1,10 @@
 import { memo, useSyncExternalStore } from "react";
 
-import { cellToZoneRect, rangeToZoneRects } from "../core/selection/geometry";
+import {
+  cellToZoneRect,
+  rangeToZoneRects,
+  toWallRect,
+} from "../core/selection/geometry";
 
 import type { GridGeometry, Zone } from "../core/selection/geometry";
 import type { EditStore } from "../core/store/edit-store";
@@ -29,7 +33,9 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
   );
 
   const rangeRects = selection.range
-    ? rangeToZoneRects(selection.range, geom).filter((r) => r.zone === zone)
+    ? rangeToZoneRects(selection.range, geom)
+        .filter((r) => r.zone === zone)
+        .map((r) => toWallRect(r, geom))
     : [];
   // While a cell is being edited, the editor IS the focus indicator — suppress the focus outline so
   // it doesn't peek out behind a custom editor's rounded corners / transparent edges.
@@ -41,7 +47,8 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
     editingCell.rowIndex === fc.rowIndex &&
     editingCell.columnId === fc.columnId;
   const focusRect = fc && !isEditingFocused ? cellToZoneRect(fc, geom) : null;
-  const focus = focusRect && focusRect.zone === zone ? focusRect : null;
+  const focus =
+    focusRect && focusRect.zone === zone ? toWallRect(focusRect, geom) : null;
 
   if (rangeRects.length === 0 && !focus) return null;
 

@@ -1,0 +1,58 @@
+import { expect, test } from "@playwright/test";
+
+import type { Locator } from "@playwright/test";
+
+test.use({ viewport: { width: 1100, height: 700 } });
+
+/** Bounding box edges in page coordinates. */
+const rectOf = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  });
+
+test("outlines sit on the cell walls without growing the scroll area", async ({
+  page,
+}) => {
+  await page.goto("/?s=grid-polish");
+  const grid = page.getByRole("grid", { name: "Polish" });
+  const size = () => grid.evaluate((el) => [el.scrollWidth, el.scrollHeight]);
+  const before = await size();
+  const ring = grid.locator(".dgr-focus-ring");
+
+  const inner = grid.getByRole("gridcell", { name: "City 2", exact: true });
+  await inner.click();
+  const c = await rectOf(inner);
+  expect(await rectOf(ring)).toEqual({
+    left: c.left,
+    top: c.top,
+    right: c.right + 1,
+    bottom: c.bottom + 1,
+  });
+  await expect(ring).toHaveCSS("outline-width", "2px");
+
+  const last = grid.getByRole("gridcell", { name: "Open", exact: true }).last(); // last column, last row
+  await last.click();
+  const l = await rectOf(last);
+  expect(await rectOf(ring)).toEqual({
+    left: l.left,
+    top: l.top,
+    right: l.right,
+    bottom: l.bottom,
+  });
+  expect(await size()).toEqual(before);
+
+  const from = grid.getByRole("gridcell", { name: "Name 1", exact: true });
+  const to = grid.getByRole("gridcell", { name: "City 3", exact: true });
+  await from.hover();
+  await page.mouse.down();
+  await to.hover();
+  await page.mouse.up();
+  const [a, b] = [await rectOf(from), await rectOf(to)];
+  expect(await rectOf(grid.locator(".dgr-selection-range"))).toEqual({
+    left: a.left,
+    top: a.top,
+    right: b.right + 1,
+    bottom: b.bottom + 1,
+  });
+});

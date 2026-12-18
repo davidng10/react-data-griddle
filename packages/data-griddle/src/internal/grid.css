@@ -228,8 +228,8 @@ textarea.dgr-editor-input {
   border: 1px solid var(--dgr-selection-border-color, #2563eb);
 }
 :where(.dgr-focus-ring) {
-  /* Leave one pixel for frozen dividers that extend into the adjacent cell. */
-  outline: 1px solid var(--dgr-focus-color, #2563eb);
+  /* The box is the cell's wall rectangle; the outline is drawn inside it. */
+  outline: 2px solid var(--dgr-focus-color, #2563eb);
   outline-offset: -2px;
 }
 :where(.dgr-resize-indicator) {
@@ -357,7 +357,7 @@ select.dgr-editor-input {
   }
   .dgr-focus-ring {
     outline: 2px solid Highlight;
-    outline-offset: -3px;
+    outline-offset: -2px;
   }
   .dgr-scroller:focus-visible:not([data-has-focused-cell]) {
     outline-color: Highlight;

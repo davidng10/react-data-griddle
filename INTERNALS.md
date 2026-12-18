@@ -164,6 +164,12 @@ alpha-mask tiles over a background color set in CSS, so the DOM size is the same
 The tiles are SVG data URLs, and those can't read page CSS variables, which is why the color lives
 in the backing instead.
 
+Grid lines are each cell's left and top border, so a cell's far walls lie 1px outside its box. The
+outline, range and error flash are drawn on the wall rectangle (`toWallRect`): the box grown 1px
+right and down, clamped to the zone's paintable area, so inner walls are painted on and zone edges
+are sat inside. The pending value keeps the cell's own box and is drawn under the outline; the error
+flash is drawn over it.
+
 `GridZone` builds one cell context and accessor result and passes it to both the class callback and
 the renderer. Memoized cell components only receive the resolved class string. Selection and focus
 stay in overlay subscriptions.

@@ -156,6 +156,13 @@ export function GridZone<T>(props: {
             />
           ));
         })}
+        <PendingOverlay
+          layer="pending"
+          zone={zone}
+          pendingStore={pendingStore}
+          geom={geom}
+          rowIndexById={rowIndexById}
+        />
         <SelectionOverlay
           zone={zone}
           store={store}
@@ -163,6 +170,7 @@ export function GridZone<T>(props: {
           geom={geom}
         />
         <PendingOverlay
+          layer="error"
           zone={zone}
           pendingStore={pendingStore}
           geom={geom}

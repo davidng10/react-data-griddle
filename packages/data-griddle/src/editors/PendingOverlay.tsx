@@ -3,7 +3,7 @@
 
 import { memo, useEffect, useRef, useSyncExternalStore } from "react";
 
-import { cellToZoneRect } from "../core/selection/geometry";
+import { cellToZoneRect, toWallRect } from "../core/selection/geometry";
 import { ERROR_FLASH_MS } from "../core/store/pending-store";
 
 import type { CSSProperties } from "react";
@@ -94,8 +94,10 @@ export const PendingOverlay = memo(function PendingOverlay(props: {
   pendingStore: PendingStore;
   geom: GridGeometry;
   rowIndexById: ReadonlyMap<RowId, number>;
+  /** Pending values draw under the selection outline, failed commits over it. */
+  layer: "pending" | "error";
 }) {
-  const { zone, pendingStore, geom, rowIndexById } = props;
+  const { zone, pendingStore, geom, rowIndexById, layer } = props;
   const pending = useSyncExternalStore(
     pendingStore.subscribe,
     pendingStore.getSnapshot,
@@ -114,6 +116,7 @@ export const PendingOverlay = memo(function PendingOverlay(props: {
     if (rowIndex == null) continue;
     const rect = cellToZoneRect({ rowIndex, columnId: entry.columnId }, geom);
     if (!rect || rect.zone !== zone) continue;
+    if ((entry.status === "error") !== (layer === "error")) continue;
     items.push({ key, rect, value: entry.value, status: entry.status });
   }
   if (items.length === 0) return null;
@@ -122,7 +125,7 @@ export const PendingOverlay = memo(function PendingOverlay(props: {
     <div className="dgr-overlay" aria-hidden="true">
       {items.map((it) =>
         it.status === "error" ? (
-          <ErrorFlash key={it.key} rect={it.rect} />
+          <ErrorFlash key={it.key} rect={toWallRect(it.rect, geom)} />
         ) : (
           <PendingBox key={it.key} rect={it.rect} value={it.value} />
         )

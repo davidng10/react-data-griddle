@@ -1,0 +1,82 @@
+import { useState } from "react";
+
+import { DataGrid } from "../../packages/data-griddle/src/index";
+
+import type { Column } from "../../packages/data-griddle/src/index";
+
+// Shared by the grid-polish specs. URL parameters: rows, w, h, frozen=1, gutter=1.
+type Row = {
+  id: number;
+  name: string;
+  city: string;
+  team: string;
+  notes: string;
+  status: string;
+};
+
+const params = new URLSearchParams(location.search);
+const num = (key: string, fallback: number) => {
+  const value = Number(params.get(key));
+  return params.has(key) && Number.isFinite(value) ? value : fallback;
+};
+
+export default function GridPolish() {
+  const rowCount = num("rows", 5);
+  const w = num("w", 900);
+  const h = num("h", 400);
+  const frozen = params.get("frozen") === "1";
+  const gutter = params.get("gutter") === "1";
+
+  const [rows, setRows] = useState<Row[]>(() =>
+    Array.from({ length: rowCount }, (_, i) => ({
+      id: i + 1,
+      name: `Name ${i + 1}`,
+      city: `City ${i + 1}`,
+      team: "Team",
+      notes: `Notes ${i + 1}`,
+      status: "Open",
+    }))
+  );
+  const field = (id: keyof Row, name: string, width: number): Column<Row> => ({
+    id,
+    name,
+    width,
+    editable: true,
+    accessor: (r) => r[id],
+  });
+  const columns: Column<Row>[] = [
+    { ...field("id", "id", 60), frozen: frozen ? "left" : undefined },
+    field("name", "name", 160),
+    field("city", "city", 120),
+    field("team", "team", 140),
+    field("notes", "notes", 160),
+    { ...field("status", "status", 100), frozen: frozen ? "right" : undefined },
+  ];
+
+  return (
+    <div style={{ padding: "24px" }}>
+      <style>{"button{background:transparent;border:0;padding:0}"}</style>
+      <DataGrid
+        aria-label="Polish"
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        enableRowSelection={gutter}
+        onCellCommit={async ({ rowId, columnId, nextValue }) => {
+          setRows((prev) =>
+            prev.map((r) =>
+              r.id === rowId ? { ...r, [columnId]: nextValue } : r
+            )
+          );
+        }}
+        style={
+          {
+            width: w,
+            height: h,
+            "--dgr-cell-border-color": "#ff00ff",
+          } as React.CSSProperties
+        }
+      />
+    </div>
+  );
+}
