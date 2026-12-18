@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { cellViewportRect } from "../core/selection/geometry";
+import { cellViewportRect, rightBandStart } from "../core/selection/geometry";
 import { useEditorTheme } from "../hooks/useEditorTheme";
 import { inertAttribute } from "../internal/inert";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
@@ -39,6 +39,7 @@ export interface EditorPortalProps<T> {
   gutterW: number;
   leftBand: number;
   rightTotal: number;
+  contentWidth: number;
   rowHeight: number;
   // Stable callbacks supplied by the shell (they read live props via refs).
   setDraft: (next: unknown) => void;
@@ -63,6 +64,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     gutterW,
     leftBand,
     rightTotal,
+    contentWidth,
     rowHeight,
     setDraft,
     commit,
@@ -152,6 +154,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
         gutterW,
         leftBand,
         rightTotal,
+        contentWidth,
       };
       const rect = cellViewportRect(target, geom, view);
       if (!rect) {
@@ -178,7 +181,11 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
               view.leftBand,
               Math.max(
                 view.leftBand,
-                view.clientWidth - view.rightTotal - rect.width
+                rightBandStart(
+                  view.clientWidth,
+                  view.contentWidth,
+                  view.rightTotal
+                ) - rect.width
               )
             )
           : rect.x;
@@ -235,6 +242,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     gutterW,
     leftBand,
     rightTotal,
+    contentWidth,
     scrollRef,
   ]);
 

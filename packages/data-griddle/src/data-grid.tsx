@@ -735,6 +735,7 @@ function DataGridInner<T>(
         gutterW={gutterW}
         leftBand={leftBand}
         rightTotal={right.total}
+        contentWidth={totalWidth}
         rowHeight={rowHeight}
         setDraft={setDraft}
         commit={commitCell}

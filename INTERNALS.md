@@ -74,6 +74,11 @@ Converting a viewport point to a zone-local x adds `scrollLeft` in the center zo
 don't add it because they don't scroll horizontally. Vertical hit testing subtracts the sticky
 header height, then adds `scrollTop`.
 
+The right frozen zone is laid out after the centre zone and only sticks to the frame's edge once
+the content overflows. Its viewport start is therefore `min(viewport width, content width) − right
+total`, not `viewport width − right total`. `rightBandStart` in the pure geometry module is the only
+place that formula lives; hit testing, editor placement and `cellViewportRect` all call it.
+
 Keep these conversions in `useGridGeometryHelpers.ts` or the pure geometry module. Copies of this
 math inside gesture code tend to get the frozen-zone boundaries wrong.
 

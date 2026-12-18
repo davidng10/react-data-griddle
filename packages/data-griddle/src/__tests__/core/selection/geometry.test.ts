@@ -7,6 +7,7 @@ import {
   dropIndexAtX,
   rangeToZoneRects,
   reorderWithinZone,
+  rightBandStart,
   stepCoord,
   toWallRect,
 } from "../../../core/selection/geometry";
@@ -244,6 +245,7 @@ describe("cellViewportRect", () => {
     gutterW: 40,
     leftBand: 120,
     rightTotal: 60,
+    contentWidth: 900,
   };
 
   it("places a center cell after the left band and subtracts scrollLeft", () => {
@@ -262,6 +264,16 @@ describe("cellViewportRect", () => {
         scrollLeft: 50,
       })!.x
     ).toBe(170);
+  });
+
+  it("places a frozen-right cell after the centre zone when content is narrower", () => {
+    const narrow = { ...baseView, contentWidth: 480 }; // 40 + 80 + 300 + 60
+    expect(
+      cellViewportRect({ rowIndex: 0, columnId: "R0" }, geom, narrow)
+    ).toMatchObject({ x: 420 });
+    expect(
+      cellViewportRect({ rowIndex: 0, columnId: "C2" }, geom, narrow)
+    ).toMatchObject({ x: 320, visible: true });
   });
 
   it("pins frozen zones — scrollLeft does not move them", () => {
@@ -537,5 +549,14 @@ describe("toWallRect", () => {
       width: 0,
       height: 0,
     });
+  });
+});
+
+describe("rightBandStart", () => {
+  it("is the frame edge minus the band once content overflows", () => {
+    expect(rightBandStart(500, 900, 60)).toBe(440);
+  });
+  it("follows the content when it is narrower than the frame", () => {
+    expect(rightBandStart(500, 480, 60)).toBe(420);
   });
 });

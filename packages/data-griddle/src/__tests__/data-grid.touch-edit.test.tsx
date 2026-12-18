@@ -215,7 +215,7 @@ describe("touch editing", () => {
       const { grid } = setup({
         columns: [{ ...columns[0], frozen }, columns[1]],
       });
-      const x = frozen === "left" ? 40 : 950;
+      const x = frozen === "left" ? 40 : 150; // columns total 200px: the right band is drawn at [100, 200)
       tap(grid, x);
       tap(grid, x);
       expect(screen.getByRole("textbox", { name: "A, row 1" })).toHaveFocus();

@@ -197,7 +197,7 @@ describe("touch column resizing", () => {
       const { grid, handle, onColumnWidthsChange } = setup({
         columns: [{ ...columns[0], frozen }, columns[1]],
       });
-      const x = frozen === "left" ? 95 : 995;
+      const x = frozen === "left" ? 95 : 195; // right band drawn at [100, 200)
       pointer(handle("A"), "pointerDown", x);
       pointer(grid, "pointerMove", x - 20);
       pointer(grid, "pointerUp", x - 20);

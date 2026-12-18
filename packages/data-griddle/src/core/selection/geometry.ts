@@ -185,6 +185,18 @@ export interface ViewportInfo {
   leftBand: number;
   /** Right frozen zone total width. */
   rightTotal: number;
+  /** Full content width (`GridLayout.totalWidth`). */
+  contentWidth: number;
+}
+
+/** Viewport x where the right frozen band starts. It is drawn straight after the centre zone and
+ *  only sticks to the frame's edge once the content overflows. */
+export function rightBandStart(
+  clientWidth: number,
+  contentWidth: number,
+  rightTotal: number
+): number {
+  return Math.min(clientWidth, contentWidth) - rightTotal;
 }
 
 /** A cell rectangle in VIEWPORT coords (relative to the scroll box's top-left). */
@@ -210,10 +222,14 @@ export function cellViewportRect(
   // Vertical: the sticky header steals the top `rowHeight`.
   const y = rowHeight + cell.rowIndex * rowHeight - view.scrollTop;
   // Horizontal: only the center adds scrollLeft (frozen zones are pinned).
+  const bandStart = rightBandStart(
+    view.clientWidth,
+    view.contentWidth,
+    view.rightTotal
+  );
   let x: number;
   if (p.zone === "left") x = view.gutterW + p.offset;
-  else if (p.zone === "right")
-    x = view.clientWidth - view.rightTotal + p.offset;
+  else if (p.zone === "right") x = bandStart + p.offset;
   else x = view.leftBand + p.offset - view.scrollLeft;
 
   const width = p.width;
@@ -223,10 +239,7 @@ export function cellViewportRect(
   // only the center cell can scroll out the left/right under the frozen zones.
   let visible = y + height > rowHeight && y < view.clientHeight;
   if (p.zone === "center") {
-    visible =
-      visible &&
-      x + width > view.leftBand &&
-      x < view.clientWidth - view.rightTotal;
+    visible = visible && x + width > view.leftBand && x < bandStart;
   }
 
   return { x, y, width, height, visible };

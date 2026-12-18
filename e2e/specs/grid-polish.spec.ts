@@ -56,3 +56,21 @@ test("outlines sit on the cell walls without growing the scroll area", async ({
     bottom: b.bottom + 1,
   });
 });
+
+test("a right-frozen column is hit where it is drawn", async ({ page }) => {
+  await page.goto("/?s=grid-polish&frozen=1");
+  const grid = page.getByRole("grid", { name: "Polish" });
+  const ring = grid.locator('.dgr-zone[data-zone="right"] .dgr-focus-ring');
+  const frame = (await grid.boundingBox())!;
+  await page.mouse.click(frame.x + frame.width - 30, frame.y + 48); // blank space
+  await expect(grid.locator(".dgr-focus-ring")).toHaveCount(0);
+  const cell = grid
+    .getByRole("gridcell", { name: "Open", exact: true })
+    .first();
+  await cell.click();
+  await expect(ring).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  const editor = await rectOf(page.locator(".dgr-editor-host"));
+  const c = await rectOf(cell);
+  expect(Math.abs(editor.left - c.left)).toBeLessThanOrEqual(2); // the editor opens over the cell
+});

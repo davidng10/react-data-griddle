@@ -1,3 +1,4 @@
+import { rightBandStart } from "../core/selection/geometry";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import { RESIZE_HANDLE_WIDTH } from "../internal/constants";
 import { clampNum, colIndexAtX } from "../internal/layout";
@@ -58,6 +59,7 @@ export function useGridGeometryHelpers<T>(args: {
     leftBand,
     columnOrder,
     placementMap,
+    totalWidth,
   } = layout;
 
   // Which zone a viewport-local x falls in, plus that zone's columns, layout, and the zone-local x.
@@ -84,11 +86,14 @@ export function useGridGeometryHelpers<T>(args: {
       cols = zones.left;
       zl = left;
       zoneX = localX - gutterW;
-    } else if (right.total > 0 && localX >= viewportW - right.total) {
+    } else if (
+      right.total > 0 &&
+      localX >= rightBandStart(viewportW, totalWidth, right.total)
+    ) {
       zone = "right";
       cols = zones.right;
       zl = right;
-      zoneX = localX - (viewportW - right.total);
+      zoneX = localX - rightBandStart(viewportW, totalWidth, right.total);
     } else {
       zone = "center";
       cols = zones.center;
@@ -211,7 +216,7 @@ export function useGridGeometryHelpers<T>(args: {
       if (hit) return hit;
     }
 
-    const rightBand = el.clientWidth - right.total;
+    const rightBand = rightBandStart(el.clientWidth, totalWidth, right.total);
     if (
       right.total > 0 &&
       zones.center.length > 0 &&
@@ -251,7 +256,11 @@ export function useGridGeometryHelpers<T>(args: {
     const z = layoutFor(zone);
     if (zone === "left") return clampNum(localX - gutterW, 0, z.total);
     if (zone === "right")
-      return clampNum(localX - (el.clientWidth - right.total), 0, z.total);
+      return clampNum(
+        localX - rightBandStart(el.clientWidth, totalWidth, right.total),
+        0,
+        z.total
+      );
     return clampNum(localX - leftBand + el.scrollLeft, 0, z.total);
   };
 

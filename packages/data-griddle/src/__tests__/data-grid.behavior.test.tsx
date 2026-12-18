@@ -377,30 +377,67 @@ describe("drag-select", () => {
     expect(sel.range!.anchor).toEqual({ rowIndex: 0, columnId: "c0" });
     expect(sel.range!.focus).toEqual({ rowIndex: 2, columnId: "c2" });
   });
+});
 
-  it("clicking a frozen-right cell focuses it (right-zone hit)", () => {
+describe("frozen-right band when the columns are narrower than the frame", () => {
+  // 300px of columns in the 1000px test viewport: the frozen column is drawn at x ∈ [200, 300).
+  const col = (id: string, frozen?: "right"): Column<Row> => ({
+    id,
+    name: id,
+    width: 100,
+    frozen,
+    accessor: (r) => r.v,
+  });
+  const cols = [col("c0"), col("c1"), col("R0", "right")];
+
+  it("clicking the frozen cell where it is drawn focuses it", () => {
     const onSel = vi.fn();
-    const cols: Column<Row>[] = [
-      { id: "c0", name: "C0", width: 100, accessor: (r) => r.v },
-      { id: "c1", name: "C1", width: 100, accessor: (r) => r.v },
-      {
-        id: "R0",
-        name: "R0",
-        width: 100,
-        frozen: "right",
-        accessor: (r) => r.v,
-      },
-    ];
     const { scroller } = renderGrid({
       columns: cols,
       onSelectionChange: onSel,
     });
-    // Right zone is pinned at x ≥ clientWidth(1000) − right.total(100) = 900.
-    click(scroller, 950, 48);
+    click(scroller, 250, 48);
     expect(lastSelection(onSel).focusedCell).toEqual({
       rowIndex: 0,
       columnId: "R0",
     });
+  });
+
+  it("clicking blank space at the frame's right edge focuses nothing", () => {
+    const onSel = vi.fn();
+    const { scroller } = renderGrid({
+      columns: cols,
+      onSelectionChange: onSel,
+    });
+    click(scroller, 950, 48);
+    expect(onSel).not.toHaveBeenCalled();
+  });
+
+  it("dragging into the blank space extends the range to the frozen column", () => {
+    const onSel = vi.fn();
+    const { scroller } = renderGrid({
+      columns: cols,
+      onSelectionChange: onSel,
+    });
+    down(scroller, 50, 48);
+    move(scroller, 950, 112);
+    up(scroller, 950, 112);
+    expect(lastSelection(onSel).range!.focus).toEqual({
+      rowIndex: 2,
+      columnId: "R0",
+    });
+  });
+
+  it("reorders frozen-right headers from where they are drawn", () => {
+    const onColumnOrderChange = vi.fn();
+    const { scroller } = renderGrid({
+      columns: [col("c0"), col("R0", "right"), col("R1", "right")],
+      onColumnOrderChange,
+    });
+    down(scroller, 250, 16); // R1 is drawn at x ∈ [200, 300)
+    move(scroller, 110, 16);
+    up(scroller, 110, 16);
+    expect(onColumnOrderChange).toHaveBeenCalledWith(["c0", "R1", "R0"]);
   });
 });
 
