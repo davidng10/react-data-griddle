@@ -107,7 +107,6 @@ export function FloatingTextEditor(props: {
 export function NativeSelectEditor(props: {
   label: string;
   api: DefaultEditorApi;
-  width: number;
   options: SelectOption[];
   onEscape: () => void;
 }) {

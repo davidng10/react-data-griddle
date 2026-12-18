@@ -45,7 +45,11 @@ export default function GridPolish() {
     accessor: (r) => r[id],
   });
   const columns: Column<Row>[] = [
-    { ...field("id", "id", 60), frozen: frozen ? "left" : undefined },
+    {
+      ...field("id", "id", 60),
+      frozen: frozen ? "left" : undefined,
+      validate: (value) => (String(value ?? "") === "" ? "Required" : null),
+    },
     field("name", "name", 160),
     field("city", "city", 120),
     field("team", "team", 140),
@@ -74,6 +78,7 @@ export default function GridPolish() {
             width: w,
             height: h,
             "--dgr-cell-border-color": "#ff00ff",
+            "--dgr-header-border-color": "#00ffff",
           } as React.CSSProperties
         }
       />

@@ -120,6 +120,17 @@ reset. Scope custom read-mode styles under your own root class. The active edito
 | `.dgr-loading-body`, `.dgr-loading-indicator`, `.dgr-loading-spinner`                    | Loading layout and default indicator                       |
 | `.dgr-empty-content`, `.dgr-status-text`                                                 | Empty result and visually hidden accessible announcement   |
 
+The Cancel and Save buttons are styled with class selectors, so a `button` reset in the host page
+can't blank them. A rule with a single class such as `.dgr-editor-save` loses to them; override
+them with a selector of equal or higher specificity, such as `.dgr-editor-actions > .dgr-editor-save`.
+
+When the frame is larger than the columns, the grid draws a closing line right of the last column
+and under the last row. These lines follow `--dgr-cell-border-color` (and
+`--dgr-header-border-color` beside the header). They are `box-shadow`s: the line under the last row
+is drawn by every `.dgr-body`, and the line on the right by the `.dgr-header-row` and `.dgr-body` of
+`.dgr-zone[data-closing-wall]`. If you restyle cell borders by class instead of with the tokens,
+restyle or remove these lines with `box-shadow` on the same elements.
+
 The drag ghost shows `column.name`. When the drag starts, it copies the source header's font
 family, size, weight, and style, its text and background colors, and its text direction, and
 nothing else. It is no wider than 240px or the visible viewport, and narrower headers keep their

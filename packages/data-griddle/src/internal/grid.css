@@ -166,6 +166,10 @@
 .dgr-editor-error {
   box-sizing: border-box;
 }
+/* The frame is exactly the cell's width, so a message wraps inside it, even mid-word. */
+.dgr-editor-error {
+  overflow-wrap: anywhere;
+}
 textarea.dgr-editor-input {
   display: block;
   resize: none;
@@ -277,7 +281,6 @@ textarea.dgr-editor-input {
   margin: 0;
   border: 0;
   outline: none;
-  padding: var(--dgr-editor-padding, 5px 9px);
   font: inherit;
   line-height: 1.4;
   background: transparent;
@@ -305,7 +308,7 @@ select.dgr-editor-input {
 :where(.dgr-editor-error) {
   padding: 4px 9px 6px;
   border-top: 1px solid var(--dgr-error-color, #fecaca);
-  border-radius: 0 0 3px 3px;
+  border-radius: 0;
   font-size: 0.923em;
   line-height: 1.4;
   color: var(--dgr-error-color, #dc2626);
@@ -444,6 +447,9 @@ select.dgr-editor-input {
   .dgr-editor-host,
   .dgr-error-cell {
     border: 2px solid CanvasText;
+  }
+  .dgr-editor-actions > button {
+    border: 1px solid ButtonText;
   }
   .dgr-resize-indicator,
   .dgr-reorder-indicator {

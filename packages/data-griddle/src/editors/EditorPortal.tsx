@@ -256,7 +256,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
         host.style.transform = `translate(${left}px, ${top}px)`;
         return;
       }
-      const { frameTop, tabLeft, tabTop, placement } = placeEditorTab(
+      const { frameTop, tabLeft, placement } = placeEditorTab(
         { left, top, width: hostWidth, height: hostHeight },
         tabSize,
         {
@@ -267,9 +267,19 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
         }
       );
       host.style.transform = `translate(${left}px, ${frameTop}px)`;
-      // The tab is positioned against the host's padding box.
+      // The tab is positioned against the host's padding box. Its vertical position is attached by
+      // CSS, not measured, so it follows the frame in the same frame as the draft grows.
       tab.style.left = `${tabLeft - left - host.clientLeft}px`;
-      tab.style.top = `${tabTop - frameTop - host.clientTop}px`;
+      const hostStyle = getComputedStyle(host);
+      if (placement === "below") {
+        const border = parseFloat(hostStyle.borderBottomWidth) || 0;
+        tab.style.top = `calc(100% + ${EDITOR_TAB_GAP + border}px)`;
+        tab.style.bottom = "auto";
+      } else {
+        const border = parseFloat(hostStyle.borderTopWidth) || 0;
+        tab.style.bottom = `calc(100% + ${EDITOR_TAB_GAP + border}px)`;
+        tab.style.top = "auto";
+      }
       tab.dataset.placement = placement;
     };
 
@@ -378,7 +388,6 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       <NativeSelectEditor
         label={`${column.name}, row ${cell.rowIndex + 1}`}
         api={ctx}
-        width={width}
         options={column.options ?? []}
         onEscape={cancel}
       />
