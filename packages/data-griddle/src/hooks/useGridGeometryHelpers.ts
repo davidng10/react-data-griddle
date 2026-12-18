@@ -1,4 +1,7 @@
-import { rightBandStart } from "../core/selection/geometry";
+import {
+  rightBandStart,
+  scrollOffsetsForCell,
+} from "../core/selection/geometry";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import { RESIZE_HANDLE_WIDTH } from "../internal/constants";
 import { clampNum, colIndexAtX } from "../internal/layout";
@@ -58,7 +61,6 @@ export function useGridGeometryHelpers<T>(args: {
     gutterW,
     leftBand,
     columnOrder,
-    placementMap,
     totalWidth,
   } = layout;
 
@@ -271,23 +273,18 @@ export function useGridGeometryHelpers<T>(args: {
     const el = scrollRef.current;
     if (!el) return;
 
-    const rowTop = rowHeight + cell.rowIndex * rowHeight;
-    const rowBottom = rowTop + rowHeight;
-    if (rowTop < el.scrollTop + rowHeight) el.scrollTop = rowTop - rowHeight;
-    else if (rowBottom > el.scrollTop + el.clientHeight) {
-      el.scrollTop = rowBottom - el.clientHeight;
-    }
-
-    const p = placementMap.get(cell.columnId);
-    if (p && p.zone === "center") {
-      const colLeft = leftBand + p.offset;
-      const colRight = colLeft + p.width;
-      if (colLeft < el.scrollLeft + leftBand)
-        el.scrollLeft = colLeft - leftBand;
-      else if (colRight > el.scrollLeft + el.clientWidth - right.total) {
-        el.scrollLeft = colRight - el.clientWidth + right.total;
-      }
-    }
+    const next = scrollOffsetsForCell(cell, layout.geom, {
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+      clientWidth: el.clientWidth,
+      clientHeight: el.clientHeight,
+      gutterW,
+      leftBand,
+      rightTotal: right.total,
+      contentWidth: totalWidth,
+    });
+    if (next.scrollTop !== el.scrollTop) el.scrollTop = next.scrollTop;
+    if (next.scrollLeft !== el.scrollLeft) el.scrollLeft = next.scrollLeft;
   };
 
   return {

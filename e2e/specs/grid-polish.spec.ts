@@ -74,3 +74,43 @@ test("a right-frozen column is hit where it is drawn", async ({ page }) => {
   const c = await rectOf(cell);
   expect(Math.abs(editor.left - c.left)).toBeLessThanOrEqual(2); // the editor opens over the cell
 });
+
+test("keyboard moves keep the whole outline clear of the frozen bands and edges", async ({
+  page,
+}) => {
+  await page.goto("/?s=grid-polish&frozen=1&gutter=1&w=420&h=200&rows=40");
+  const grid = page.getByRole("grid", { name: "Polish" });
+  const ring = grid.locator(".dgr-focus-ring");
+  await grid.getByRole("gridcell", { name: "Name 1", exact: true }).click();
+  const check = async () => {
+    const r = await rectOf(ring);
+    const left = await rectOf(grid.locator('.dgr-zone[data-zone="left"]'));
+    const right = await rectOf(grid.locator('.dgr-zone[data-zone="right"]'));
+    const header = await rectOf(
+      grid.locator('.dgr-zone[data-zone="center"] .dgr-header-row')
+    );
+    const box = await grid.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return { bottom: b.top + el.clientTop + el.clientHeight };
+    });
+    expect(r.left).toBeGreaterThanOrEqual(left.right + 1); // past the divider shadow
+    expect(r.right).toBeLessThanOrEqual(right.left - 1);
+    expect(r.top).toBeGreaterThanOrEqual(header.bottom);
+    expect(r.bottom).toBeLessThanOrEqual(box.bottom);
+  };
+  for (const key of [
+    "ArrowRight",
+    "ArrowRight",
+    "ArrowRight",
+    "ArrowLeft",
+    "ArrowLeft",
+    "ArrowLeft",
+  ]) {
+    await page.keyboard.press(key);
+    await check();
+  }
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press("ArrowDown");
+    await check();
+  }
+});

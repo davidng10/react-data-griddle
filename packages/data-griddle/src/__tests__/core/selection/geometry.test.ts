@@ -8,6 +8,7 @@ import {
   rangeToZoneRects,
   reorderWithinZone,
   rightBandStart,
+  scrollOffsetsForCell,
   stepCoord,
   toWallRect,
 } from "../../../core/selection/geometry";
@@ -558,5 +559,64 @@ describe("rightBandStart", () => {
   });
   it("follows the content when it is narrower than the frame", () => {
     expect(rightBandStart(500, 480, 60)).toBe(420);
+  });
+});
+
+describe("scrollOffsetsForCell", () => {
+  // Content 480 × 352 in a 300 × 160 viewport. Centre viewport is x ∈ [120, 240).
+  const view: ViewportInfo = {
+    scrollLeft: 0,
+    scrollTop: 0,
+    clientWidth: 300,
+    clientHeight: 160,
+    gutterW: 40,
+    leftBand: 120,
+    rightTotal: 60,
+    contentWidth: 480,
+  };
+  const at = (
+    columnId: string,
+    rowIndex: number,
+    v: Partial<ViewportInfo> = {}
+  ) => scrollOffsetsForCell({ rowIndex, columnId }, geom, { ...view, ...v });
+
+  it("clears the right band by the wall plus the divider", () => {
+    expect(at("C1", 0).scrollLeft).toBe(82); // 120 + 200 + 2 − 240
+  });
+  it("clears the left divider by one pixel", () => {
+    expect(at("C1", 0, { scrollLeft: 150 }).scrollLeft).toBe(99);
+  });
+  it("never scrolls past either end", () => {
+    expect(at("C2", 0).scrollLeft).toBe(180); // 182 wanted, 480 − 300 available
+    expect(at("C0", 0, { scrollLeft: 50 }).scrollLeft).toBe(0);
+    expect(at("C0", 9).scrollTop).toBe(192); // 193 wanted, 352 − 160 available
+  });
+  it("leaves frozen and unknown columns alone horizontally", () => {
+    expect(at("L0", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
+    expect(at("R0", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
+    expect(at("ZZ", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
+  });
+  it("clears the bottom edge by the wall", () => {
+    expect(at("C0", 5).scrollTop).toBe(65); // 32 + 6 × 32 + 1 − 160
+  });
+  it("aligns with the sticky header with no extra clearance", () => {
+    expect(at("C0", 2, { scrollTop: 100 }).scrollTop).toBe(64);
+  });
+  it("needs one pixel at the right edge and none at the left when nothing is frozen", () => {
+    const bare = {
+      gutterW: 0,
+      leftBand: 0,
+      rightTotal: 0,
+      clientWidth: 150,
+      contentWidth: 300,
+    };
+    expect(at("C1", 0, bare).scrollLeft).toBe(51); // 200 + 1 − 150
+    expect(at("C1", 0, { ...bare, scrollLeft: 150 }).scrollLeft).toBe(100);
+  });
+  it("does not move a cell that is already clear", () => {
+    expect(at("C0", 1, { scrollLeft: 0, scrollTop: 0 })).toEqual({
+      scrollLeft: 0,
+      scrollTop: 0,
+    });
   });
 });

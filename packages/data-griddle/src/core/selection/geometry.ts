@@ -245,6 +245,56 @@ export function cellViewportRect(
   return { x, y, width, height, visible };
 }
 
+/** Scroll offsets that bring a cell's wall rectangle clear of the header, the frozen bands and
+ *  the scrollport edges. An axis that needs no scroll returns its input offset untouched. */
+export function scrollOffsetsForCell(
+  cell: CellCoord,
+  geom: GridGeometry,
+  view: ViewportInfo
+): { scrollLeft: number; scrollTop: number } {
+  const { rowHeight, rowCount } = geom;
+  let { scrollLeft, scrollTop } = view;
+
+  const rowTop = rowHeight + cell.rowIndex * rowHeight;
+  if (rowTop < scrollTop + rowHeight) {
+    scrollTop = rowTop - rowHeight;
+  } else if (rowTop + rowHeight + 1 > scrollTop + view.clientHeight) {
+    scrollTop = rowTop + rowHeight + 1 - view.clientHeight;
+  }
+  if (scrollTop !== view.scrollTop) {
+    const max = Math.max(
+      0,
+      rowHeight + rowCount * rowHeight - view.clientHeight
+    );
+    scrollTop = Math.min(Math.max(scrollTop, 0), max);
+  }
+
+  const p = geom.placement(cell.columnId);
+  if (p && p.zone === "center") {
+    const band = rightBandStart(
+      view.clientWidth,
+      view.contentWidth,
+      view.rightTotal
+    );
+    const leftClear = view.leftBand > 0 ? 1 : 0;
+    const rightClear = view.rightTotal > 0 ? 2 : 1;
+    if (p.offset - leftClear < scrollLeft) {
+      scrollLeft = p.offset - leftClear;
+    } else if (
+      view.leftBand + p.offset + p.width + rightClear >
+      scrollLeft + band
+    ) {
+      scrollLeft = view.leftBand + p.offset + p.width + rightClear - band;
+    }
+    if (scrollLeft !== view.scrollLeft) {
+      const max = Math.max(0, view.contentWidth - view.clientWidth);
+      scrollLeft = Math.min(Math.max(scrollLeft, 0), max);
+    }
+  }
+
+  return { scrollLeft, scrollTop };
+}
+
 // Column drag-reorder geometry
 
 /** Resolve a zone-local pointer x to a bounded insertion index and indicator position. */
