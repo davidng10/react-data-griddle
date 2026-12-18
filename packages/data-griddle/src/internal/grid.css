@@ -265,6 +265,10 @@ textarea.dgr-editor-input {
   border-radius: var(--dgr-editor-radius, 4px);
   box-shadow: var(--dgr-editor-shadow, 0 2px 12px rgb(0 0 0 / 12%));
 }
+:where(.dgr-editor-host[data-default-editor]) {
+  border-width: 2px;
+  border-radius: var(--dgr-editor-radius, 2px);
+}
 :where(.dgr-editor-host[data-invalid]) {
   border-color: var(--dgr-error-color, #dc2626);
 }
@@ -279,6 +283,17 @@ textarea.dgr-editor-input {
   background: transparent;
   color: inherit;
   border-radius: 0;
+}
+/* The first line starts at the cell's text x and is centred on the cell's text: the frame's 2px
+   border plus this padding equal the cell's 1px wall plus its inline padding. 0.7em is half the
+   editor's line-height. */
+textarea.dgr-editor-input {
+  padding: var(
+    --dgr-editor-padding,
+    max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 1px - 0.7em))
+      calc(var(--dgr-cell-padding-inline, 10px) - 1px)
+      max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 2px - 0.7em))
+  );
 }
 select.dgr-editor-input {
   padding: var(--dgr-editor-padding, 4px 6px);
@@ -356,7 +371,20 @@ select.dgr-editor-input {
   outline-offset: -2px;
 }
 .dgr-editor-host[data-default-editor] {
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dgr-editor-scroll {
+  min-height: 0;
   overflow: auto;
+}
+.dgr-editor-host[data-default-editor] .dgr-editor-input {
+  width: 100%;
+}
+select.dgr-editor-input {
+  min-height: calc(var(--dgr-editor-row-height, 32px) - 3px);
 }
 .dgr-editor-actions {
   display: flex;

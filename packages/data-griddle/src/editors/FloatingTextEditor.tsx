@@ -44,13 +44,14 @@ export function FloatingTextEditor(props: {
     ta.select();
   }, []);
 
-  // Auto-resize: grow the textarea to fit its content, never below one row.
+  // Auto-resize: grow the textarea to fit its content, never below one row's wall rectangle minus
+  // the frame's two 2px borders.
   useLayoutEffect(() => {
     const ta = ref.current;
     if (!ta) return;
     const resize = () => {
       ta.style.height = "auto";
-      ta.style.height = `${Math.max(rowHeight, ta.scrollHeight)}px`;
+      ta.style.height = `${Math.max(rowHeight - 3, ta.scrollHeight)}px`;
     };
     resize();
     const host = ta.closest(".dgr-editor-host");
@@ -76,7 +77,6 @@ export function FloatingTextEditor(props: {
   // Bare textarea — transparent and always borderless: it FILLS the grid-owned host panel, whose
   // single frame changes from blue to red on a validation error. The message becomes a quiet footer
   // in that panel; both states clear once the user types (`error` → `editing`).
-  const maxWidth = Math.max(width * 2, 360);
   return (
     <>
       <textarea
@@ -90,18 +90,9 @@ export function FloatingTextEditor(props: {
         aria-describedby={hasError ? errorId : undefined}
         onChange={(e) => api.setDraft(e.target.value)}
         onKeyDown={onKeyDown}
-        style={{
-          minWidth: width,
-          maxWidth,
-        }}
       />
       {hasError && api.error != null && (
-        <div
-          className="dgr-editor-error"
-          id={errorId}
-          role="alert"
-          style={{ maxWidth }}
-        >
+        <div className="dgr-editor-error" id={errorId} role="alert">
           {String(api.error)}
         </div>
       )}
@@ -120,7 +111,7 @@ export function NativeSelectEditor(props: {
   options: SelectOption[];
   onEscape: () => void;
 }) {
-  const { api, width, options } = props;
+  const { api, options } = props;
   const ref = useRef<HTMLSelectElement | null>(null);
   useLayoutEffect(() => {
     ref.current?.focus({ preventScroll: true });
@@ -148,7 +139,6 @@ export function NativeSelectEditor(props: {
             props.onEscape();
           }
         }}
-        style={{ minWidth: width }}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

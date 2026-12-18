@@ -165,3 +165,41 @@ test("the last column and last row are closed without growing the scroll area", 
     )
   ).toBe(0);
 });
+
+test("the built-in editor opens on the cell's walls without moving the text", async ({
+  page,
+}) => {
+  await page.goto("/?s=grid-polish&frozen=1&gutter=1");
+  const grid = page.getByRole("grid", { name: "Polish" });
+  const host = page.locator(".dgr-editor-host");
+  // An inner cell, the first centre column (beside the frozen divider), and the last row.
+  for (const name of ["City 2", "Name 2", "Notes 5"]) {
+    const cell = grid.getByRole("gridcell", { name, exact: true });
+    await cell.click();
+    const ring = await rectOf(grid.locator(".dgr-focus-ring"));
+    const text = await cell.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      return { left: r.left, middle: (r.top + r.bottom) / 2 };
+    });
+    await page.keyboard.press("Enter");
+    const frame = await rectOf(host);
+    expect(frame.left).toBe(ring.left);
+    expect(frame.top).toBe(ring.top);
+    expect(frame.right).toBe(ring.right);
+    // The frame's bottom is checked once the actions float outside it (Task 8).
+    await expect(host).toHaveCSS("border-top-width", "2px");
+    const draft = await host.locator("textarea").evaluate((el) => {
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left + parseFloat(s.paddingLeft),
+        middle: r.top + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2,
+      };
+    });
+    expect(Math.abs(draft.left - text.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(draft.middle - text.middle)).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+  }
+});

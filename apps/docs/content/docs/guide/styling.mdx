@@ -77,9 +77,9 @@ contrast, so check your own color pairs.
 | `--dgr-error-color`                | `#dc2626`; error-footer divider `#fecaca`                    | Editor/commit error border and text                             |
 | `--dgr-error-background`           | Commit flash `rgb(220 38 38 / 10%)`; editor footer `#fef2f2` | Error fill                                                      |
 | `--dgr-editor-background`          | `--dgr-background`, then `#fff`                              | Portal panel and native options                                 |
-| `--dgr-editor-radius`              | `4px`                                                        | Panel corners                                                   |
+| `--dgr-editor-radius`              | Built-in editors 2px; custom editors 4px                     | Panel corners                                                   |
 | `--dgr-editor-shadow`              | `0 2px 12px rgb(0 0 0 / 12%)`                                | Panel shadow                                                    |
-| `--dgr-editor-padding`             | Text `5px 9px`; select `4px 6px`                             | Built-in editor content padding                                 |
+| `--dgr-editor-padding`             | Text: aligned to the cell's text; select 4px 6px             | Built-in editor content padding                                 |
 | `--dgr-loading-overlay-background` | `rgb(255 255 255 / 65%)`                                     | Retained-result refresh overlay                                 |
 | `--dgr-loading-indicator-color`    | `#57534e`                                                    | Default refresh spinner                                         |
 | `--dgr-empty-color`                | `#78716c`                                                    | Empty-result content                                            |
@@ -110,6 +110,7 @@ reset. Scope custom read-mode styles under your own root class. The active edito
 | `.dgr-error-cell`                                                                        | Failed commit flash                                        |
 | `.dgr-editor-host[data-editing]`, `.dgr-editor-host[data-invalid]`                       | Active portal and validation-error state                   |
 | `.dgr-editor-input`, `.dgr-editor-error`                                                 | Built-in textarea/select and validation footer             |
+| `.dgr-editor-scroll`                                                                     | Scrolling wrapper around the built-in input and its error  |
 | `.dgr-draft-notice`, `.dgr-draft-discard`                                                | Preserved draft with temporarily missing target            |
 | `.dgr-skeleton`, `.dgr-skeleton-bars`                                                    | Opaque backing and constant-node tiled alpha mask          |
 | `.dgr-loading-layer[data-grid-state="initial-loading"]`                                  | Initial skeleton presentation                              |

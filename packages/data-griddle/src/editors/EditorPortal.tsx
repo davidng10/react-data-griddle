@@ -10,13 +10,18 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { cellViewportRect, rightBandStart } from "../core/selection/geometry";
+import {
+  cellToZoneRect,
+  cellViewportRect,
+  rightBandStart,
+  toWallRect,
+} from "../core/selection/geometry";
 import { useEditorTheme } from "../hooks/useEditorTheme";
 import { inertAttribute } from "../internal/inert";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
 import { FloatingTextEditor, NativeSelectEditor } from "./FloatingTextEditor";
 
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import type {
   Direction,
   GridGeometry,
@@ -156,11 +161,25 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
         rightTotal,
         contentWidth,
       };
-      const rect = cellViewportRect(target, geom, view);
-      if (!rect) {
+      const cellRect = cellViewportRect(target, geom, view);
+      if (!cellRect) {
         host.style.visibility = "hidden"; // unknown column — shouldn't happen
         return;
       }
+      // A built-in editor's frame is the cell's wall rectangle: it may start 1px right of the cell
+      // when the cell's left wall is clamped away, and it is the wall rectangle's width.
+      const zoneRect = host.hasAttribute("data-default-editor")
+        ? cellToZoneRect(target, geom)
+        : null;
+      const wall = zoneRect && toWallRect(zoneRect, geom);
+      const rect =
+        zoneRect && wall
+          ? {
+              ...cellRect,
+              x: cellRect.x + wall.x - zoneRect.x,
+              width: wall.width,
+            }
+          : cellRect;
       // Keep the active editor "frozen" inside the usable (un-pinned) viewport: as the edited cell
       // scrolls toward an edge the editor clamps to that edge and stays visible — it never tucks
       // under the sticky header / frozen bands and never scrolls away (spec: the editor floats,
@@ -281,6 +300,8 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
   }
 
   const placement = geom.placement(cell.columnId);
+  const zoneRect = column.renderEditor ? null : cellToZoneRect(cell, geom);
+  const frame = zoneRect && toWallRect(zoneRect, geom);
   const width = placement?.width ?? 140;
   const status = edit.status as EditStatus;
   const hasError = status === "error";
@@ -345,14 +366,26 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       onFocusCapture={(event) => {
         restoreFocusRef.current = event.target as HTMLElement;
       }}
-      style={{ display: loading ? "none" : undefined }}
+      style={
+        column.renderEditor
+          ? { display: loading ? "none" : undefined }
+          : ({
+              display: loading ? "none" : undefined,
+              width: frame?.width,
+              "--dgr-editor-row-height": `${rowHeight}px`,
+            } as CSSProperties)
+      }
       inert={loading ? inertAttribute : undefined}
       aria-hidden={loading || undefined}
       data-default-editor={!column.renderEditor || undefined}
       data-editing=""
       data-invalid={hasError ? "" : undefined}
     >
-      {content}
+      {column.renderEditor ? (
+        content
+      ) : (
+        <div className="dgr-editor-scroll">{content}</div>
+      )}
       {!column.renderEditor && (
         <div
           className="dgr-editor-actions"
