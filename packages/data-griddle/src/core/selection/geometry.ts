@@ -25,6 +25,8 @@ export interface GridGeometry {
   columnOrder: ColumnId[];
   /** Placement lookup by column id (undefined if the id is unknown). */
   placement: (columnId: ColumnId) => ColumnPlacement | undefined;
+  /** Paintable x range `[min, max)` of each zone, zone-local px. Wall rectangles are clamped to it. */
+  zoneBounds: Record<Zone, readonly [number, number]>;
 }
 
 /** A rectangle to draw inside one zone's overlay layer (zone-local coords). */
@@ -146,6 +148,25 @@ export function cellToZoneRect(
     y: cell.rowIndex * geom.rowHeight,
     width: p.width,
     height: geom.rowHeight,
+  };
+}
+
+/** Grow a zone rect 1px right and down onto the far walls, clamped to the zone's paintable area. */
+export function toWallRect(rect: ZoneRect, geom: GridGeometry): ZoneRect {
+  const [lo, hi] = geom.zoneBounds[rect.zone];
+  const x = Math.max(rect.x, lo);
+  const right = Math.min(rect.x + rect.width + 1, hi);
+  const y = Math.max(rect.y, 0);
+  const bottom = Math.min(
+    rect.y + rect.height + 1,
+    geom.rowCount * geom.rowHeight
+  );
+  return {
+    zone: rect.zone,
+    x,
+    y,
+    width: Math.max(0, right - x),
+    height: Math.max(0, bottom - y),
   };
 }
 

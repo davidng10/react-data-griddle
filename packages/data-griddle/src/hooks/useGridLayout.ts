@@ -200,8 +200,25 @@ export function useGridLayout<T>(args: {
       rowHeight,
       columnOrder,
       placement: (id) => placementMap.get(id),
+      zoneBounds: {
+        left: [0, left.total],
+        center: [
+          leftBand > 0 ? 1 : 0,
+          center.total - (right.total > 0 ? 1 : 0),
+        ],
+        right: [0, right.total],
+      },
     }),
-    [rows.length, rowHeight, columnOrder, placementMap]
+    [
+      rows.length,
+      rowHeight,
+      columnOrder,
+      placementMap,
+      left.total,
+      center.total,
+      right.total,
+      leftBand,
+    ]
   );
 
   // TanStack Virtual returns functions that the React compiler cannot safely memoize.

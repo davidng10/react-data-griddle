@@ -8,6 +8,7 @@ import {
   rangeToZoneRects,
   reorderWithinZone,
   stepCoord,
+  toWallRect,
 } from "../../../core/selection/geometry";
 
 import type {
@@ -32,6 +33,7 @@ const geom: GridGeometry = {
   rowHeight: 32,
   columnOrder: ["L0", "C0", "C1", "C2", "R0"],
   placement: (id) => COLS[id],
+  zoneBounds: { left: [0, 80], center: [1, 299], right: [0, 60] },
 };
 
 describe("stepCoord", () => {
@@ -470,5 +472,70 @@ describe("reorderWithinZone", () => {
 
   it("returns the same ref for an unknown source id", () => {
     expect(reorderWithinZone(ORDER, "ZZ", 0, zoneOf)).toBe(ORDER);
+  });
+});
+
+describe("toWallRect", () => {
+  const wall = (columnId: string, rowIndex: number, g = geom) =>
+    toWallRect(cellToZoneRect({ rowIndex, columnId }, g)!, g);
+
+  it("takes in the right and bottom walls of an inner cell", () => {
+    expect(wall("C1", 2)).toEqual({
+      zone: "center",
+      x: 100,
+      y: 64,
+      width: 101,
+      height: 33,
+    });
+  });
+  it("starts inside the frozen divider on the first centre column", () => {
+    expect(wall("C0", 0)).toMatchObject({ x: 1, width: 100 });
+  });
+  it("stops inside the right zone's divider on the last centre column", () => {
+    expect(wall("C2", 0)).toMatchObject({ x: 200, width: 99 });
+  });
+  it("stays inside a frozen zone", () => {
+    expect(wall("L0", 0)).toMatchObject({ x: 0, width: 80 });
+    expect(wall("R0", 0)).toMatchObject({ x: 0, width: 60 });
+  });
+  it("stays inside the last row", () => {
+    expect(wall("C1", 9)).toMatchObject({ y: 288, height: 32 });
+  });
+  it("applies the same rule to a range rect", () => {
+    const [rect] = rangeToZoneRects(
+      {
+        anchor: { rowIndex: 0, columnId: "C0" },
+        focus: { rowIndex: 9, columnId: "C2" },
+      },
+      geom
+    );
+    expect(toWallRect(rect, geom)).toEqual({
+      zone: "center",
+      x: 1,
+      y: 0,
+      width: 298,
+      height: 320,
+    });
+  });
+  it("uses the full centre zone when nothing is frozen beside it", () => {
+    const open = {
+      ...geom,
+      zoneBounds: { ...geom.zoneBounds, center: [0, 300] as const },
+    };
+    expect(wall("C0", 0, open)).toMatchObject({ x: 0, width: 101 });
+    expect(wall("C2", 0, open)).toMatchObject({ x: 200, width: 100 });
+  });
+  it("never returns a negative size", () => {
+    const empty = {
+      ...geom,
+      rowCount: 0,
+      zoneBounds: { ...geom.zoneBounds, center: [1, 0] as const },
+    };
+    expect(
+      toWallRect({ zone: "center", x: 0, y: 0, width: 0, height: 0 }, empty)
+    ).toMatchObject({
+      width: 0,
+      height: 0,
+    });
   });
 });
