@@ -307,12 +307,11 @@ textarea.dgr-editor-input {
   );
 }
 /* The value starts at the cell's text x, as in the text editor; on the right, room for the arrow
-   (12px) and a 6px gap inside the same inline padding. Without native appearance Chromium centres
-   the value 1px above the cell's text; 2px more on top than below moves it down that 1px. */
+   (12px) and a 6px gap inside the same inline padding. */
 select.dgr-editor-input {
   padding: var(
     --dgr-editor-padding,
-    2px calc(var(--dgr-cell-padding-inline, 10px) + 18px) 0
+    1px calc(var(--dgr-cell-padding-inline, 10px) + 18px) 0
       var(--dgr-cell-padding-inline, 10px)
   );
 }

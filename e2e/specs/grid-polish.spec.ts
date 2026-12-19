@@ -246,7 +246,7 @@ for (const rh of [32, 44]) {
   });
 }
 
-for (const rh of [32, 44]) {
+for (const rh of [32, 33, 44, 45]) {
   test(`the select editor's arrow mirrors the text inset (row height ${rh})`, async ({
     page,
   }) => {
@@ -301,7 +301,7 @@ for (const rh of [32, 44]) {
     const after = await inkBounds(page, clip);
     expect(after).not.toBeNull();
     expect(after!.left - before!.left).toBe(0);
-    expect(Math.abs(after!.top - before!.top)).toBeLessThanOrEqual(1);
+    expect(after!.top - before!.top).toBe(0);
 
     // A rejected option keeps the editor open with the message under the select.
     await select.selectOption("Nobody");
