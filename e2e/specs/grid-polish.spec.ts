@@ -468,6 +468,18 @@ test.describe("with a touch pointer", () => {
     await host.locator("textarea").fill("");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(host.locator(".dgr-editor-error")).toBeVisible();
+    // The message starts at the same x as the draft above it.
+    const [messageInset, draftInset] = await host.evaluate((el) => {
+      const inset = (selector: string) => {
+        const node = el.querySelector(selector)!;
+        return (
+          node.getBoundingClientRect().left +
+          parseFloat(getComputedStyle(node).paddingLeft)
+        );
+      };
+      return [inset(".dgr-editor-error"), inset("textarea")];
+    });
+    expect(messageInset).toBe(draftInset);
     const frame = await rectOf(host);
     expect(frame.right - frame.left).toBe(ring.right - ring.left);
     const [scrollWidth, clientWidth] = await host

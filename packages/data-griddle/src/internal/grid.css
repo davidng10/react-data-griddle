@@ -325,7 +325,8 @@ select.dgr-editor-input {
   background: var(--dgr-editor-background, var(--dgr-background, #fff));
 }
 :where(.dgr-editor-error) {
-  padding: 4px 9px 6px;
+  /* The frame's 1px border plus this inline padding put the message at the draft's text x. */
+  padding: 4px var(--dgr-cell-padding-inline, 10px) 6px;
   border-top: 1px solid var(--dgr-error-color, #fecaca);
   border-radius: 0;
   font-size: 0.923em;
