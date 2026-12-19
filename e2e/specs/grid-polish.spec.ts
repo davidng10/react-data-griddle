@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { countColor } from "./pixels";
+import { countColor, inkBounds } from "./pixels";
 
 import type { Locator } from "@playwright/test";
 
@@ -243,6 +243,76 @@ for (const rh of [32, 44]) {
       }
       await page.keyboard.press("Escape");
     }
+  });
+}
+
+for (const rh of [32, 44]) {
+  test(`the select editor's arrow mirrors the text inset (row height ${rh})`, async ({
+    page,
+  }) => {
+    await page.goto(`/?s=grid-polish&select=1&rh=${rh}`);
+    const grid = page.getByRole("grid", { name: "Polish" });
+    const host = page.locator(".dgr-editor-host");
+    const cell = grid
+      .getByRole("gridcell", { name: "Team", exact: true })
+      .nth(1); // an inner cell
+    await cell.click();
+    await page.mouse.move(0, 0); // keep hover styles out of the pixels
+    const ring = await rectOf(grid.locator(".dgr-focus-ring"));
+    const c = await rectOf(cell);
+    // Inside the walls, left of where the arrow is drawn (frame.right - 11 - 12).
+    const clip = {
+      x: c.left + 2,
+      y: c.top + 2,
+      width: ring.right - 26 - (c.left + 2),
+      height: c.bottom - 2 - (c.top + 2),
+    };
+    const before = await inkBounds(page, clip);
+    expect(before).not.toBeNull();
+
+    await page.keyboard.press("Enter");
+    const select = host.locator("select");
+    await expect(select).toBeFocused();
+    await expect(select).toHaveCSS("appearance", "none");
+    const frame = await rectOf(host);
+    expect(frame).toEqual(ring); // the frame is still the outline's rectangle
+
+    const arrow = host.locator(".dgr-editor-chevron");
+    await expect(arrow).toBeVisible();
+    await expect(arrow).toHaveAttribute("aria-hidden", "true");
+    const centred = async () => {
+      const a = await rectOf(arrow);
+      const s = await rectOf(select);
+      expect(a.right - a.left).toBe(12);
+      // The host's 1px border plus the cell's 10px inline padding, as the text on the left.
+      expect(frame.right - a.right).toBe(11);
+      expect(
+        Math.abs((a.top + a.bottom) / 2 - (s.top + s.bottom) / 2)
+      ).toBeLessThanOrEqual(0.5);
+      return a;
+    };
+    const a = await centred();
+    const hit = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+      { x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 }
+    );
+    expect(hit).toBe("SELECT");
+
+    const after = await inkBounds(page, clip);
+    expect(after).not.toBeNull();
+    expect(after!.left - before!.left).toBe(0);
+    expect(Math.abs(after!.top - before!.top)).toBeLessThanOrEqual(1);
+
+    // A rejected option keeps the editor open with the message under the select.
+    await select.selectOption("Nobody");
+    await expect(host.locator(".dgr-editor-error")).toBeVisible();
+    await centred();
+
+    await select.selectOption("Research");
+    await expect(host).toHaveCount(0);
+    await expect(
+      grid.getByRole("gridcell", { name: "Research", exact: true })
+    ).toHaveCount(1);
   });
 }
 

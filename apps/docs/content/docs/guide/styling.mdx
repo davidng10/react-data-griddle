@@ -79,7 +79,7 @@ contrast, so check your own color pairs.
 | `--dgr-editor-background`          | `--dgr-background`, then `#fff`                              | Portal panel and native options                                 |
 | `--dgr-editor-radius`              | Built-in editors 2px; custom editors 4px                     | Panel corners                                                   |
 | `--dgr-editor-shadow`              | `0 2px 12px rgb(0 0 0 / 12%)`                                | Panel shadow                                                    |
-| `--dgr-editor-padding`             | Text: aligned to the cell's text; select 4px 6px             | Built-in editor content padding                                 |
+| `--dgr-editor-padding`             | Aligned to the cell's text; select keeps 18px for its arrow  | Built-in editor content padding                                 |
 | `--dgr-loading-overlay-background` | `rgb(255 255 255 / 65%)`                                     | Retained-result refresh overlay                                 |
 | `--dgr-loading-indicator-color`    | `#57534e`                                                    | Default refresh spinner                                         |
 | `--dgr-empty-color`                | `#78716c`                                                    | Empty-result content                                            |
@@ -114,6 +114,7 @@ reset. Scope custom read-mode styles under your own root class. The active edito
 | `.dgr-editor-host[data-editing]`, `.dgr-editor-host[data-invalid]`                       | Active portal and validation-error state                     |
 | `.dgr-editor-input`, `.dgr-editor-error`                                                 | Built-in textarea/select and validation footer               |
 | `.dgr-editor-scroll`                                                                     | Scrolling wrapper around the built-in input and its error    |
+| `.dgr-editor-select`, `.dgr-editor-chevron`                                              | Select editor wrapper and arrow (text colour, 60% opacity)   |
 | `.dgr-editor-actions[data-placement="below\|above"]`                                     | Cancel / Save tab of built-in editors; touch devices only    |
 | `.dgr-editor-cancel`, `.dgr-editor-save`                                                 | Its two buttons; 40px on touch devices                       |
 | `.dgr-draft-notice`, `.dgr-draft-discard`                                                | Preserved draft with temporarily missing target              |

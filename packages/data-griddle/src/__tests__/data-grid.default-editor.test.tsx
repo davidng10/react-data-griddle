@@ -75,6 +75,29 @@ describe("built-in editor frame", () => {
     expect(input.style.height).toBe("31px");
   });
 
+  it("draws a hidden arrow for a select column and none for a text column", () => {
+    const text = renderGrid();
+    const host = open(text.scroller).closest<HTMLElement>(".dgr-editor-host")!;
+    expect(host.querySelector(".dgr-editor-chevron")).toBeNull();
+    text.unmount();
+
+    const columns = cols().map((c) => ({
+      ...c,
+      type: "select" as const,
+      options: [{ label: "r1", value: "r1" }],
+    }));
+    const { scroller } = renderGrid({ columns });
+    click(scroller, 150, 80);
+    click(scroller, 150, 80);
+    const select = screen.getByRole("combobox");
+    const arrow = select
+      .closest(".dgr-editor-host")!
+      .querySelector(".dgr-editor-chevron");
+    expect(arrow).not.toBeNull();
+    expect(arrow).toHaveAttribute("aria-hidden", "true");
+    expect(select).toHaveAccessibleName("C1, row 2");
+  });
+
   it("leaves a custom editor's host as it was", () => {
     const columns = cols().map((c) => ({
       ...c,

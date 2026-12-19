@@ -4,7 +4,9 @@ import { DataGrid } from "../../packages/data-griddle/src/index";
 
 import type { Column } from "../../packages/data-griddle/src/index";
 
-// Shared by the grid-polish specs. URL parameters: rows, w, h, rh (row height), frozen=1, gutter=1.
+// Shared by the grid-polish specs. URL parameters: rows, w, h, rh (row height), frozen=1, gutter=1,
+// select=1 (the team column uses the built-in select editor; "Nobody" fails validation) and tw (the
+// team column's width).
 type Row = {
   id: number;
   name: string;
@@ -27,6 +29,7 @@ export default function GridPolish() {
   const rowHeight = num("rh", 32);
   const frozen = params.get("frozen") === "1";
   const gutter = params.get("gutter") === "1";
+  const select = params.get("select") === "1";
 
   const [rows, setRows] = useState<Row[]>(() =>
     Array.from({ length: rowCount }, (_, i) => ({
@@ -53,7 +56,17 @@ export default function GridPolish() {
     },
     field("name", "name", 160),
     field("city", "city", 120),
-    field("team", "team", 140),
+    select
+      ? {
+          ...field("team", "team", num("tw", 140)),
+          type: "select",
+          options: ["Design", "Team", "Research", "Nobody"].map((value) => ({
+            label: value,
+            value,
+          })),
+          validate: (value) => (value === "Nobody" ? "Pick a team" : null),
+        }
+      : field("team", "team", num("tw", 140)),
     field("notes", "notes", 160),
     { ...field("status", "status", 100), frozen: frozen ? "right" : undefined },
   ];
