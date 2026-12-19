@@ -114,14 +114,18 @@ reset. Scope custom read-mode styles under your own root class. The active edito
 | `.dgr-editor-host[data-editing]`, `.dgr-editor-host[data-invalid]`                       | Active portal and validation-error state                     |
 | `.dgr-editor-input`, `.dgr-editor-error`                                                 | Built-in textarea/select and validation footer               |
 | `.dgr-editor-scroll`                                                                     | Scrolling wrapper around the built-in input and its error    |
-| `.dgr-editor-actions[data-placement="below\|above"]`                                     | Floating Cancel / Save tab of the built-in editors           |
-| `.dgr-editor-cancel`, `.dgr-editor-save`                                                 | Its two buttons                                              |
+| `.dgr-editor-actions[data-placement="below\|above"]`                                     | Cancel / Save tab of built-in editors; touch devices only    |
+| `.dgr-editor-cancel`, `.dgr-editor-save`                                                 | Its two buttons; 40px on touch devices                       |
 | `.dgr-draft-notice`, `.dgr-draft-discard`                                                | Preserved draft with temporarily missing target              |
 | `.dgr-skeleton`, `.dgr-skeleton-bars`                                                    | Opaque backing and constant-node tiled alpha mask            |
 | `.dgr-loading-layer[data-grid-state="initial-loading"]`                                  | Initial skeleton presentation                                |
 | `.dgr-loading-layer[data-grid-state="refreshing"]`                                       | Retained-result overlay                                      |
 | `.dgr-loading-body`, `.dgr-loading-indicator`, `.dgr-loading-spinner`                    | Loading layout and default indicator                         |
 | `.dgr-empty-content`, `.dgr-status-text`                                                 | Empty result and visually hidden accessible announcement     |
+
+The Cancel / Save tab shows only when `(any-pointer: coarse)` matches, with 40px buttons; on other
+devices it is `display: none` and Enter, Tab, Escape and pressing outside the editor finish an edit.
+To show it on every device, load `.dgr-editor-actions { display: flex; }` after the grid's CSS.
 
 The Cancel and Save buttons are styled with class selectors, so a `button` reset in the host page
 can't blank them. A rule with a single class such as `.dgr-editor-save` loses to them; override

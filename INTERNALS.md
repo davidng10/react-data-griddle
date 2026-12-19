@@ -132,7 +132,9 @@ Built-in editors are framed on the cell's wall rectangle. Their Cancel / Save ta
 positioned child of the host, so the host's `contains` checks (outside click, blur, focus
 restoration) still cover it. `placeEditorTab` puts it below the frame, then above, then below with
 the frame moved up, and clamps it to the visual viewport. The frame's height is capped first so the
-tab always fits beside it.
+tab always fits beside it. The stylesheet shows the tab, with 40px buttons, only when
+`(any-pointer: coarse)` matches; elsewhere it is `display: none`, and `place()` then treats it as
+absent: no tab height or gap is reserved and the frame may use the whole viewport height.
 
 A commit runs these steps:
 

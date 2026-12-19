@@ -115,4 +115,31 @@ describe("built-in editor action tab", () => {
       "dgr-editor-cancel"
     );
   });
+
+  // The setup file gives every element the same mocked box, so a hidden tab still "measures";
+  // only `display` tells the two cases apart.
+  it("reserves room for the tab only while it is displayed", () => {
+    const { scroller, unmount } = renderGrid();
+    const host = open(scroller).closest<HTMLElement>(".dgr-editor-host")!;
+    const tab = host.querySelector<HTMLElement>(".dgr-editor-actions")!;
+    const tabHeight = tab.getBoundingClientRect().height;
+    expect(tabHeight).toBeGreaterThan(0);
+    expect(host.style.maxHeight).toBe(
+      `${window.innerHeight - tabHeight - 3}px`
+    );
+    unmount();
+
+    const style = document.createElement("style");
+    style.textContent = ".dgr-editor-actions { display: none; }";
+    document.head.append(style);
+    try {
+      const hidden = renderGrid();
+      const frame = open(hidden.scroller).closest<HTMLElement>(
+        ".dgr-editor-host"
+      )!;
+      expect(frame.style.maxHeight).toBe(`${window.innerHeight}px`);
+    } finally {
+      style.remove();
+    }
+  });
 });

@@ -71,9 +71,11 @@ Keyboard navigation, selection, and editing all work. The grid has no built-in a
 Built-in editors are named "Column name, row N". In the text editor, Enter saves and moves down,
 Shift+Enter inserts a newline, Tab and Shift+Tab save and move right or left, and Escape cancels.
 The editor ignores these keys while an IME composition is active, including the key-code 229
-fallback. The Cancel and Save buttons give touch users an explicit way to finish. Their text, which
-is also their accessible name, comes from `editorCancelLabel` and `editorSaveLabel`. A native
-select saves as soon as its value changes.
+fallback. On touch devices, where `(any-pointer: coarse)` matches, 40px Cancel and Save buttons
+give an explicit way to finish. Their text, which is also their accessible name, comes from
+`editorCancelLabel` and `editorSaveLabel`. On other devices the buttons are hidden, so they are
+neither focusable nor announced; keyboard and pointer users finish with these keys or by moving
+focus or pressing outside the editor. A native select saves as soon as its value changes.
 
 When an explicit save fails validation, the editor stays open, links the error message to its
 input, and announces it. Leaving the default editor saves the draft, subject to validation, and an
@@ -110,10 +112,10 @@ activation and scrolling.
 Double-tap an editable cell to open its editor. The second tap must start within 300 ms of the
 first one ending, on the same cell, and within 24px of it. Each tap must move less than 8px and end
 before the 500 ms hold starts. The editor opens and takes focus when the second tap ends. Use its
-Save and Cancel buttons, or change a native select to save immediately. Double-tapping a read-only
-cell or a cell waiting on a save does nothing. A swipe, a hold, a scroll, an interruption, or other
-input between the taps cancels the double tap. Cells use double tap for editing but still allow
-native panning and pinch zoom.
+40px Save and Cancel buttons, which show when `(any-pointer: coarse)` matches, or change a native
+select to save immediately. Double-tapping a read-only cell or a cell waiting on a save does
+nothing. A swipe, a hold, a scroll, an interruption, or other input between the taps cancels the
+double tap. Cells use double tap for editing but still allow native panning and pinch zoom.
 
 The built-in text and select editors keep the grid's font size and focus with
 `preventScroll: true`. The portal positions the editor inside the visual viewport, so the browser

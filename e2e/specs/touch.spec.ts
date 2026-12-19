@@ -284,8 +284,8 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
     .getByRole("button", { name: "Save" })
     .boundingBox())!;
   assert(
-    saveBox.height >= 44 && saveBox.width >= 44,
-    "coarse-pointer editor buttons are 44px targets"
+    saveBox.height === 40 && saveBox.width >= 40,
+    "coarse-pointer editor buttons are 40px targets"
   );
   await page.getByRole("button", { name: "Save" }).tap();
   await expect(editor).toHaveCount(0);

@@ -397,10 +397,12 @@ select.dgr-editor-input {
 select.dgr-editor-input {
   min-height: calc(var(--dgr-editor-row-height, 32px) - 1px);
 }
-/* Structural: the tab floats outside the frame, positioned by EditorPortal. */
+/* Structural: the tab floats outside the frame, positioned by EditorPortal. Keyboard and pointer
+   users save and cancel with Enter, Tab, Escape or a press outside, so the tab only shows for a
+   coarse pointer. EditorPortal reserves no room for it while it is not displayed. */
 .dgr-editor-actions {
   position: absolute;
-  display: flex;
+  display: none;
   width: max-content;
 }
 :where(.dgr-editor-actions) {
@@ -434,9 +436,12 @@ select.dgr-editor-input {
   background: var(--dgr-focus-color, #2563eb);
 }
 @media (any-pointer: coarse) {
+  .dgr-editor-actions {
+    display: flex;
+  }
   .dgr-editor-actions > button {
-    height: 44px;
-    min-width: 44px;
+    height: 40px;
+    min-width: 40px;
     padding: 0 14px;
     font-size: 1em;
   }

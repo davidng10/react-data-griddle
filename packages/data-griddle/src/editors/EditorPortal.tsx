@@ -222,8 +222,13 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       const availableWidth = viewport?.width ?? window.innerWidth;
       const availableHeight = viewport?.height ?? window.innerHeight;
       // The built-in editor's tab hangs outside the frame; cap the frame so the tab always fits
-      // on screen beside it, however long the draft grows.
-      const tab = actionsRef.current;
+      // on screen beside it, however long the draft grows. The stylesheet hides the tab without a
+      // coarse pointer; a tab that is not displayed takes no room.
+      const tab =
+        actionsRef.current &&
+        getComputedStyle(actionsRef.current).display !== "none"
+          ? actionsRef.current
+          : null;
       const tabRect = tab?.getBoundingClientRect();
       const tabSize = {
         width: tabRect?.width ?? 0,
