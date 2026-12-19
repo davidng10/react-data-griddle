@@ -94,7 +94,6 @@ export const PendingOverlay = memo(function PendingOverlay(props: {
   pendingStore: PendingStore;
   geom: GridGeometry;
   rowIndexById: ReadonlyMap<RowId, number>;
-  /** Pending values draw under the selection outline, failed commits over it. */
   layer: "pending" | "error";
 }) {
   const { zone, pendingStore, geom, rowIndexById, layer } = props;

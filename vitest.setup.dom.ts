@@ -11,8 +11,7 @@ import { afterEach, beforeEach } from "vitest";
 afterEach(() => cleanup());
 
 // grid.css loads here, but jsdom skips its `@media (any-pointer: coarse)` rules, so the built-in
-// editor's Cancel / Save tab would stay `display: none`. Show it as a touch device would; added per
-// test so it follows the grid's stylesheet. A test of the hidden tab appends its own rule after it.
+// editor's Cancel / Save tab would stay `display: none`.
 let touchTabStyle: HTMLStyleElement | null = null;
 beforeEach(() => {
   touchTabStyle = document.createElement("style");

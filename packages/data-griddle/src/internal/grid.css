@@ -167,7 +167,6 @@
 .dgr-editor-error {
   box-sizing: border-box;
 }
-/* The frame is exactly the cell's width, so a message wraps inside it, even mid-word. */
 .dgr-editor-error {
   overflow-wrap: anywhere;
 }
@@ -229,20 +228,16 @@ textarea.dgr-editor-input {
   accent-color: var(--dgr-focus-color, #2563eb);
 }
 :where(.dgr-selection-fill) {
-  /* The range tint, cut around the active cell's interior. */
   background: var(--dgr-selection-background, rgb(37 99 235 / 12%));
 }
 :where(.dgr-selection-range) {
-  /* One outline around the whole range (per zone). */
   border: 1px solid var(--dgr-selection-border-color, #2563eb);
 }
 :where(.dgr-focus-ring) {
-  /* The box is the cell's wall rectangle; the outline is drawn inside it. */
   outline: 1px solid var(--dgr-focus-color, #2563eb);
   outline-offset: -1px;
 }
 :where(.dgr-focus-ring[data-in-range]) {
-  /* Inside a range the untinted cell marks the active cell. Forced colours draws the ring again. */
   outline: none;
 }
 :where(.dgr-resize-indicator) {
@@ -290,24 +285,32 @@ textarea.dgr-editor-input {
   border: 0;
   outline: none;
   font: inherit;
-  line-height: 1.4;
+  --dgr-editor-line-height: 1.4;
+  line-height: var(--dgr-editor-line-height);
   background: transparent;
   color: inherit;
   border-radius: 0;
 }
-/* The first line starts at the cell's text x and is centred on the cell's text: the frame's 1px
-   border plus this padding equal the cell's 1px wall plus its inline padding. 0.7em is half the
-   editor's line-height. */
 textarea.dgr-editor-input {
   padding: var(
     --dgr-editor-padding,
-    max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 0.7em))
+    max(
+        0px,
+        calc(
+          var(--dgr-editor-row-height, 32px) / 2 -
+            var(--dgr-editor-line-height) * 0.5em
+        )
+      )
       var(--dgr-cell-padding-inline, 10px)
-      max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 1px - 0.7em))
+      max(
+        0px,
+        calc(
+          var(--dgr-editor-row-height, 32px) / 2 - 1px -
+            var(--dgr-editor-line-height) * 0.5em
+        )
+      )
   );
 }
-/* The value starts at the cell's text x, as in the text editor; on the right, room for the arrow
-   (12px) and a 6px gap inside the same inline padding. */
 select.dgr-editor-input {
   padding: var(
     --dgr-editor-padding,
@@ -315,7 +318,6 @@ select.dgr-editor-input {
       var(--dgr-cell-padding-inline, 10px)
   );
 }
-/* The editor's text colour, quieter, so the arrow follows any theme. */
 :where(.dgr-editor-chevron) {
   opacity: 0.6;
 }
@@ -324,7 +326,6 @@ select.dgr-editor-input {
   background: var(--dgr-editor-background, var(--dgr-background, #fff));
 }
 :where(.dgr-editor-error) {
-  /* The frame's 1px border plus this inline padding put the message at the draft's text x. */
   padding: 4px var(--dgr-cell-padding-inline, 10px) 6px;
   border-top: 1px solid var(--dgr-error-color, #fecaca);
   border-radius: 0;
@@ -351,10 +352,6 @@ select.dgr-editor-input {
   box-shadow: -1px 0 0 0 var(--dgr-frozen-divider-color, #d6d3d1);
 }
 
-/* Closing walls are shadows for the same reason: grid lines are each cell's left and top border,
-   so the last column and row need a line that takes no layout space. When the content fills or
-   overflows the frame, the scroller clips them and the frame border is the edge. A body with no
-   rows has zero height, so nothing is drawn under an empty header. */
 :where(.dgr-body) {
   box-shadow: 0 1px 0 0 var(--dgr-cell-border-color, #f0efee);
 }
@@ -410,8 +407,6 @@ select.dgr-editor-input {
   min-height: calc(var(--dgr-editor-row-height, 32px) - 1px);
   appearance: none;
 }
-/* The grid draws the select's arrow, as far in from the right wall as the text is from the left.
-   It ignores the pointer, so a press on it lands on the select and opens the list. */
 .dgr-editor-select {
   position: relative;
 }
@@ -425,9 +420,6 @@ select.dgr-editor-input {
   margin-top: -6px;
   pointer-events: none;
 }
-/* Structural: the tab floats outside the frame, positioned by EditorPortal. Keyboard and pointer
-   users save and cancel with Enter, Tab, Escape or a press outside, so the tab only shows for a
-   coarse pointer. EditorPortal reserves no room for it while it is not displayed. */
 .dgr-editor-actions {
   position: absolute;
   display: none;

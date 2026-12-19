@@ -33,13 +33,12 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
     editStore.getSnapshot
   );
 
-  // A one-cell range is drawn like a single selected cell: the ring alone.
   const range = selection.range;
-  const isRange =
+  const spansMultipleCells =
     range != null &&
     (range.anchor.rowIndex !== range.focus.rowIndex ||
       range.anchor.columnId !== range.focus.columnId);
-  const rangeRects = isRange
+  const rangeRects = spansMultipleCells
     ? rangeToZoneRects(range, geom)
         .filter((r) => r.zone === zone)
         .map((r) => toWallRect(r, geom))
@@ -67,7 +66,6 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
   return (
     <div className="dgr-overlay">
       {rangeRects.map((r, i) => (
-        // Spreadsheet style: the tint skips the active cell's interior, then one outline on top.
         <Fragment key={i}>
           {rangeFillRects(r, active).map((f, j) => (
             <div
@@ -93,9 +91,7 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
       {focus && (
         <div
           className="dgr-focus-ring"
-          // Inside a range the active cell is marked by the missing tint; the ring stays in the
-          // DOM so forced-colours mode can still draw it.
-          data-in-range={isRange ? "" : undefined}
+          data-in-range={spansMultipleCells ? "" : undefined}
           style={{
             width: focus.width,
             height: focus.height,

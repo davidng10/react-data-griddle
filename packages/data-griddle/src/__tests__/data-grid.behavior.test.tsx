@@ -380,7 +380,6 @@ describe("drag-select", () => {
 });
 
 describe("frozen-right band when the columns are narrower than the frame", () => {
-  // 300px of columns in the 1000px test viewport: the frozen column is drawn at x ∈ [200, 300).
   const col = (id: string, frozen?: "right"): Column<Row> => ({
     id,
     name: id,
@@ -434,7 +433,7 @@ describe("frozen-right band when the columns are narrower than the frame", () =>
       columns: [col("c0"), col("R0", "right"), col("R1", "right")],
       onColumnOrderChange,
     });
-    down(scroller, 250, 16); // R1 is drawn at x ∈ [200, 300)
+    down(scroller, 250, 16);
     move(scroller, 110, 16);
     up(scroller, 110, 16);
     expect(onColumnOrderChange).toHaveBeenCalledWith(["c0", "R1", "R0"]);

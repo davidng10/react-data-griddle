@@ -53,6 +53,13 @@ describe("placeEditorTab", () => {
     });
     expect(r.frameTop).toBe(0);
   });
+  it("keeps the tab on screen under a frame taller than the viewport", () => {
+    const r = placeEditorTab(frame({ top: 10, height: 300 }), tab, {
+      ...vp,
+      height: 200,
+    });
+    expect(r.tabTop + tab.height).toBe(200);
+  });
   it("left-aligns a tab wider than the frame", () => {
     expect(placeEditorTab(frame({ width: 61 }), tab, vp).tabLeft).toBe(100);
   });

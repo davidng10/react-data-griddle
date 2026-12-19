@@ -1,6 +1,3 @@
-// Dependency-free text editor. It renders transparently inside the grid-owned editor host; pending
-// and failed asynchronous commits are displayed by `PendingOverlay`.
-
 import { useId, useRef } from "react";
 
 import { EDITOR_THEME_CHANGE } from "../internal/theme";
@@ -35,8 +32,6 @@ export function FloatingTextEditor(props: {
     ta.select();
   }, []);
 
-  // Auto-resize: grow the textarea to fit its content, never below one row's wall rectangle minus
-  // the frame's two 1px borders.
   useLayoutEffect(() => {
     const ta = ref.current;
     if (!ta) return;

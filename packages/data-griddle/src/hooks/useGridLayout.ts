@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
+import { FROZEN_DIVIDER_WIDTH } from "../core/selection/geometry";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import {
   DEFAULT_COL_WIDTH,
@@ -200,13 +201,13 @@ export function useGridLayout<T>(args: {
       rowHeight,
       columnOrder,
       placement: (id) => placementMap.get(id),
-      zoneBounds: {
-        left: [0, left.total],
-        center: [
-          leftBand > 0 ? 1 : 0,
-          center.total - (right.total > 0 ? 1 : 0),
-        ],
-        right: [0, right.total],
+      paintableX: {
+        left: { min: 0, max: left.total },
+        center: {
+          min: leftBand > 0 ? FROZEN_DIVIDER_WIDTH : 0,
+          max: center.total - (right.total > 0 ? FROZEN_DIVIDER_WIDTH : 0),
+        },
+        right: { min: 0, max: right.total },
       },
     }),
     [

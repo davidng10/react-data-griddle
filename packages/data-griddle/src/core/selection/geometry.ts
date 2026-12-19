@@ -25,8 +25,7 @@ export interface GridGeometry {
   columnOrder: ColumnId[];
   /** Placement lookup by column id (undefined if the id is unknown). */
   placement: (columnId: ColumnId) => ColumnPlacement | undefined;
-  /** Paintable x range `[min, max)` of each zone, zone-local px. Wall rectangles are clamped to it. */
-  zoneBounds: Record<Zone, readonly [number, number]>;
+  paintableX: Record<Zone, { min: number; max: number }>;
 }
 
 /** A rectangle to draw inside one zone's overlay layer (zone-local coords). */
@@ -39,6 +38,8 @@ export interface ZoneRect {
 }
 
 const ZONE_ORDER: Zone[] = ["left", "center", "right"];
+const WALL_WIDTH = 1;
+export const FROZEN_DIVIDER_WIDTH = 1;
 
 const clamp = (n: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, n));
@@ -151,14 +152,13 @@ export function cellToZoneRect(
   };
 }
 
-/** Grow a zone rect 1px right and down onto the far walls, clamped to the zone's paintable area. */
 export function toWallRect(rect: ZoneRect, geom: GridGeometry): ZoneRect {
-  const [lo, hi] = geom.zoneBounds[rect.zone];
-  const x = Math.max(rect.x, lo);
-  const right = Math.min(rect.x + rect.width + 1, hi);
+  const { min, max } = geom.paintableX[rect.zone];
+  const x = Math.max(rect.x, min);
+  const right = Math.min(rect.x + rect.width + WALL_WIDTH, max);
   const y = Math.max(rect.y, 0);
   const bottom = Math.min(
-    rect.y + rect.height + 1,
+    rect.y + rect.height + WALL_WIDTH,
     geom.rowCount * geom.rowHeight
   );
   return {
@@ -170,8 +170,6 @@ export function toWallRect(rect: ZoneRect, geom: GridGeometry): ZoneRect {
   };
 }
 
-/** The tinted parts of a range's wall rectangle: all of it except the active cell's interior
- *  (its wall rectangle inset by 1px). `active` is null when the active cell is in another zone. */
 export function rangeFillRects(
   range: ZoneRect,
   active: ZoneRect | null
@@ -179,25 +177,30 @@ export function rangeFillRects(
   if (!active) return [range];
   const right = range.x + range.width;
   const bottom = range.y + range.height;
-  // The hole, clipped to the range.
-  const hx = Math.max(active.x + 1, range.x);
-  const hy = Math.max(active.y + 1, range.y);
-  const hr = Math.min(active.x + active.width - 1, right);
-  const hb = Math.min(active.y + active.height - 1, bottom);
-  if (hr <= hx || hb <= hy) return [range];
-  const piece = (x: number, y: number, r: number, b: number): ZoneRect => ({
+  const holeLeft = Math.max(active.x + WALL_WIDTH, range.x);
+  const holeTop = Math.max(active.y + WALL_WIDTH, range.y);
+  const holeRight = Math.min(active.x + active.width - WALL_WIDTH, right);
+  const holeBottom = Math.min(active.y + active.height - WALL_WIDTH, bottom);
+  if (holeRight <= holeLeft || holeBottom <= holeTop) return [range];
+  const fromEdges = (
+    left: number,
+    top: number,
+    right: number,
+    bottom: number
+  ): ZoneRect => ({
     zone: range.zone,
-    x,
-    y,
-    width: r - x,
-    height: b - y,
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
   });
-  return [
-    piece(range.x, range.y, right, hy), // above, full width
-    piece(range.x, hb, right, bottom), // below, full width
-    piece(range.x, hy, hx, hb), // left
-    piece(hr, hy, right, hb), // right
-  ].filter((p) => p.width > 0 && p.height > 0);
+  const above = fromEdges(range.x, range.y, right, holeTop);
+  const below = fromEdges(range.x, holeBottom, right, bottom);
+  const before = fromEdges(range.x, holeTop, holeLeft, holeBottom);
+  const after = fromEdges(holeRight, holeTop, right, holeBottom);
+  return [above, below, before, after].filter(
+    (p) => p.width > 0 && p.height > 0
+  );
 }
 
 /**
@@ -215,12 +218,9 @@ export interface ViewportInfo {
   leftBand: number;
   /** Right frozen zone total width. */
   rightTotal: number;
-  /** Full content width (`GridLayout.totalWidth`). */
   contentWidth: number;
 }
 
-/** Viewport x where the right frozen band starts. It is drawn straight after the centre zone and
- *  only sticks to the frame's edge once the content overflows. */
 export function rightBandStart(
   clientWidth: number,
   contentWidth: number,
@@ -275,8 +275,18 @@ export function cellViewportRect(
   return { x, y, width, height, visible };
 }
 
-/** Scroll offsets that bring a cell's wall rectangle clear of the header, the frozen bands and
- *  the scrollport edges. An axis that needs no scroll returns its input offset untouched. */
+export function cellWallViewportRect(
+  cell: CellCoord,
+  geom: GridGeometry,
+  view: ViewportInfo
+): ViewportRect | null {
+  const rect = cellViewportRect(cell, geom, view);
+  const zoneRect = cellToZoneRect(cell, geom);
+  if (!rect || !zoneRect) return null;
+  const wall = toWallRect(zoneRect, geom);
+  return { ...rect, x: rect.x + wall.x - zoneRect.x, width: wall.width };
+}
+
 export function scrollOffsetsForCell(
   cell: CellCoord,
   geom: GridGeometry,
@@ -288,8 +298,8 @@ export function scrollOffsetsForCell(
   const rowTop = rowHeight + cell.rowIndex * rowHeight;
   if (rowTop < scrollTop + rowHeight) {
     scrollTop = rowTop - rowHeight;
-  } else if (rowTop + rowHeight + 1 > scrollTop + view.clientHeight) {
-    scrollTop = rowTop + rowHeight + 1 - view.clientHeight;
+  } else if (rowTop + rowHeight + WALL_WIDTH > scrollTop + view.clientHeight) {
+    scrollTop = rowTop + rowHeight + WALL_WIDTH - view.clientHeight;
   }
   if (scrollTop !== view.scrollTop) {
     const max = Math.max(
@@ -306,8 +316,9 @@ export function scrollOffsetsForCell(
       view.contentWidth,
       view.rightTotal
     );
-    const leftClear = view.leftBand > 0 ? 1 : 0;
-    const rightClear = view.rightTotal > 0 ? 2 : 1;
+    const leftClear = view.leftBand > 0 ? FROZEN_DIVIDER_WIDTH : 0;
+    const rightClear =
+      WALL_WIDTH + (view.rightTotal > 0 ? FROZEN_DIVIDER_WIDTH : 0);
     if (p.offset - leftClear < scrollLeft) {
       scrollLeft = p.offset - leftClear;
     } else if (

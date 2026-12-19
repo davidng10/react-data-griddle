@@ -695,7 +695,7 @@ function DataGridInner<T>(
 
           <GridZone
             zone="center"
-            closing={rightPlaced.length === 0}
+            drawsClosingRightWall={rightPlaced.length === 0}
             placedCols={centerPlaced}
             total={center.total}
             {...zoneProps}
@@ -704,7 +704,7 @@ function DataGridInner<T>(
           {rightPlaced.length > 0 && (
             <GridZone
               zone="right"
-              closing
+              drawsClosingRightWall
               placedCols={rightPlaced}
               total={right.total}
               {...zoneProps}

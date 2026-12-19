@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 
-/** Count pixels of exactly `rgb` inside `clip` (page coordinates). */
 export async function countColor(
   page: Page,
   clip: { x: number; y: number; width: number; height: number },
@@ -32,11 +31,6 @@ export async function countColor(
   );
 }
 
-/**
- * The leftmost and topmost ink pixels inside `clip`, in page coordinates (CSS pixels at the
- * page's device scale). Ink is any pixel whose channels differ from `background` by more than
- * `threshold`. Returns null when the clip holds no ink.
- */
 export async function inkBounds(
   page: Page,
   clip: { x: number; y: number; width: number; height: number },

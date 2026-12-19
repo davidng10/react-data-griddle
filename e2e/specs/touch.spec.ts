@@ -45,7 +45,6 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
   const range = grid.locator(".dgr-selection-range");
 
   await touch("touchStart", x, y);
-  // 500 ms hold timer must activate without movement; the one-cell range shows as the ring.
   await expect(grid.locator(".dgr-focus-ring")).toHaveCount(1);
   for (let step = 1; step <= 5; step++) {
     await touch("touchMove", x, y + 20 * step);
@@ -75,7 +74,7 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
   await page.reload();
   await grid.getByRole("gridcell").first().waitFor();
   await touch("touchStart", x, y);
-  await expect(grid.locator(".dgr-focus-ring")).toHaveCount(1); // hold armed (one-cell range)
+  await expect(grid.locator(".dgr-focus-ring")).toHaveCount(1);
   await touch("touchMove", x, box.y + box.height - 3);
   await expect.poll(scrollTop).toBeGreaterThan(1200);
   await touch("touchMove", x, y + 100);

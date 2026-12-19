@@ -8,18 +8,19 @@ export interface Box {
 }
 
 export interface EditorTabPlacement {
-  /** Where the frame's top should be; differs from `frame.top` only when it had to move up. */
   frameTop: number;
   tabLeft: number;
   tabTop: number;
   placement: "below" | "above";
 }
 
-/**
- * All boxes share one coordinate space (client coordinates; `viewport` is the visual viewport).
- * The caller must first cap `frame.height` at `viewport.height - tab.height - EDITOR_TAB_GAP`;
- * a taller frame can leave the tab below the viewport.
- */
+export function maxFrameHeight(
+  tabHeight: number,
+  viewportHeight: number
+): number {
+  return Math.max(0, viewportHeight - tabHeight - EDITOR_TAB_GAP);
+}
+
 export function placeEditorTab(
   frame: Box,
   tab: { width: number; height: number },
@@ -27,13 +28,14 @@ export function placeEditorTab(
 ): EditorTabPlacement {
   const viewportTop = viewport.top;
   const viewportBottom = viewport.top + viewport.height;
+  const frameHeight = Math.min(
+    frame.height,
+    maxFrameHeight(tab.height, viewport.height)
+  );
 
   let placement: "below" | "above";
   let frameTop = frame.top;
-  if (
-    frame.top + frame.height + EDITOR_TAB_GAP + tab.height <=
-    viewportBottom
-  ) {
+  if (frame.top + frameHeight + EDITOR_TAB_GAP + tab.height <= viewportBottom) {
     placement = "below";
   } else if (frame.top - EDITOR_TAB_GAP - tab.height >= viewportTop) {
     placement = "above";
@@ -41,13 +43,13 @@ export function placeEditorTab(
     placement = "below";
     frameTop = Math.max(
       viewportTop,
-      viewportBottom - tab.height - EDITOR_TAB_GAP - frame.height
+      viewportBottom - tab.height - EDITOR_TAB_GAP - frameHeight
     );
   }
 
   const tabTop =
     placement === "below"
-      ? frameTop + frame.height + EDITOR_TAB_GAP
+      ? frameTop + frameHeight + EDITOR_TAB_GAP
       : frame.top - EDITOR_TAB_GAP - tab.height;
 
   const preferredLeft =

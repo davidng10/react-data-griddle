@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import {
   cellToZoneRect,
   cellViewportRect,
+  cellWallViewportRect,
   rightBandStart,
   toWallRect,
 } from "../core/selection/geometry";
@@ -21,7 +22,11 @@ import { inertAttribute } from "../internal/inert";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
 import { FloatingTextEditor } from "./FloatingTextEditor";
 import { NativeSelectEditor } from "./NativeSelectEditor";
-import { EDITOR_TAB_GAP, placeEditorTab } from "./editor-placement";
+import {
+  EDITOR_TAB_GAP,
+  maxFrameHeight,
+  placeEditorTab,
+} from "./editor-placement";
 
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import type {
@@ -56,9 +61,14 @@ export interface EditorPortalProps<T> {
   commitImplicit: () => void;
   cancel: () => void;
   commitAndMove: (dir: Direction) => void;
-  // Text (and accessible name) of the built-in editor's tab buttons.
   saveLabel: string;
   cancelLabel: string;
+}
+
+function ifDisplayed(element: HTMLElement | null): HTMLElement | null {
+  return element && getComputedStyle(element).display !== "none"
+    ? element
+    : null;
 }
 
 export function EditorPortal<T>(props: EditorPortalProps<T>) {
@@ -169,25 +179,13 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
         rightTotal,
         contentWidth,
       };
-      const cellRect = cellViewportRect(target, geom, view);
-      if (!cellRect) {
+      const rect = host.hasAttribute("data-default-editor")
+        ? cellWallViewportRect(target, geom, view)
+        : cellViewportRect(target, geom, view);
+      if (!rect) {
         host.style.visibility = "hidden"; // unknown column — shouldn't happen
         return;
       }
-      // A built-in editor's frame is the cell's wall rectangle: it may start 1px right of the cell
-      // when the cell's left wall is clamped away, and it is the wall rectangle's width.
-      const zoneRect = host.hasAttribute("data-default-editor")
-        ? cellToZoneRect(target, geom)
-        : null;
-      const wall = zoneRect && toWallRect(zoneRect, geom);
-      const rect =
-        zoneRect && wall
-          ? {
-              ...cellRect,
-              x: cellRect.x + wall.x - zoneRect.x,
-              width: wall.width,
-            }
-          : cellRect;
       // Keep the active editor "frozen" inside the usable (un-pinned) viewport: as the edited cell
       // scrolls toward an edge the editor clamps to that edge and stays visible — it never tucks
       // under the sticky header / frozen bands and never scrolls away (spec: the editor floats,
@@ -222,21 +220,14 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       const viewportTop = viewport?.offsetTop ?? 0;
       const availableWidth = viewport?.width ?? window.innerWidth;
       const availableHeight = viewport?.height ?? window.innerHeight;
-      // The built-in editor's tab hangs outside the frame; cap the frame so the tab always fits
-      // on screen beside it, however long the draft grows. The stylesheet hides the tab without a
-      // coarse pointer; a tab that is not displayed takes no room.
-      const tab =
-        actionsRef.current &&
-        getComputedStyle(actionsRef.current).display !== "none"
-          ? actionsRef.current
-          : null;
+      const tab = ifDisplayed(actionsRef.current);
       const tabRect = tab?.getBoundingClientRect();
       const tabSize = {
         width: tabRect?.width ?? 0,
         height: tabRect?.height ?? 0,
       };
       const frameMaxHeight = tab
-        ? Math.max(0, availableHeight - tabSize.height - EDITOR_TAB_GAP)
+        ? maxFrameHeight(tabSize.height, availableHeight)
         : availableHeight;
       host.style.maxWidth = `${availableWidth}px`;
       host.style.maxHeight = `${frameMaxHeight}px`;
@@ -273,8 +264,6 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
         }
       );
       host.style.transform = `translate(${left}px, ${frameTop}px)`;
-      // The tab is positioned against the host's padding box. Its vertical position is attached by
-      // CSS, not measured, so it follows the frame in the same frame as the draft grows.
       tab.style.left = `${tabLeft - left - host.clientLeft}px`;
       const hostStyle = getComputedStyle(host);
       if (placement === "below") {

@@ -9,9 +9,6 @@ import { DataGrid } from "../data-grid";
 import type { Column } from "../core/types";
 import type { DataGridProps } from "../data-grid";
 
-// The built-in editor's frame (jsdom). Header is y∈[0, 32), row r is y∈[32 + 32r, …) and
-// columns are 100px wide.
-
 interface Row {
   id: number;
   v: string;
@@ -59,7 +56,7 @@ const open = (scroller: HTMLElement) => {
 describe("built-in editor frame", () => {
   it("sizes the built-in editor to the cell's walls", () => {
     const { scroller } = renderGrid();
-    const input = open(scroller); // c1, row 1
+    const input = open(scroller);
     const host = input.closest<HTMLElement>(".dgr-editor-host")!;
     expect(host.style.width).toBe("101px");
     expect(host.style.getPropertyValue("--dgr-editor-row-height")).toBe("32px");
@@ -71,7 +68,6 @@ describe("built-in editor frame", () => {
   it("keeps a short draft one row tall inside the 1px frame", () => {
     const { scroller } = renderGrid();
     const input = open(scroller); // jsdom measures scrollHeight as 0
-    // The frame is rowHeight + 1 tall; its two 1px borders leave rowHeight - 1.
     expect(input.style.height).toBe("31px");
   });
 
@@ -139,8 +135,6 @@ describe("built-in editor action tab", () => {
     );
   });
 
-  // The setup file gives every element the same mocked box, so a hidden tab still "measures";
-  // only `display` tells the two cases apart.
   it("reserves room for the tab only while it is displayed", () => {
     const { scroller, unmount } = renderGrid();
     const host = open(scroller).closest<HTMLElement>(".dgr-editor-host")!;

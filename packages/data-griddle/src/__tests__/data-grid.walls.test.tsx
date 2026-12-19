@@ -9,9 +9,6 @@ import { DataGrid } from "../data-grid";
 import type { Column } from "../core/types";
 import type { DataGridProps } from "../data-grid";
 
-// Overlay geometry on the cell wall rectangle (jsdom). Header is y∈[0, 32), row r is
-// y∈[32 + 32r, …), columns are 100px wide, and the row gutter is 40px wide.
-
 interface Row {
   id: number;
   v: string;
@@ -40,20 +37,29 @@ function renderGrid(props: Partial<DataGridProps<Row>> = {}) {
   return { ...result, scroller };
 }
 
-const down = (el: HTMLElement, x: number, y: number) =>
+type Point = { x: number; y: number };
+const HEADER_HEIGHT = 32;
+const ROW_HEIGHT = 32;
+const COLUMN_WIDTH = 100;
+const cellCentre = (column: number, row: number, gutterWidth = 0): Point => ({
+  x: gutterWidth + (column + 0.5) * COLUMN_WIDTH,
+  y: HEADER_HEIGHT + (row + 0.5) * ROW_HEIGHT,
+});
+
+const down = (el: HTMLElement, { x, y }: Point) =>
   fireEvent.pointerDown(el, {
     clientX: x,
     clientY: y,
     button: 0,
     pointerId: 1,
   });
-const move = (el: HTMLElement, x: number, y: number) =>
+const move = (el: HTMLElement, { x, y }: Point) =>
   fireEvent.pointerMove(el, { clientX: x, clientY: y, pointerId: 1 });
-const up = (el: HTMLElement, x: number, y: number) =>
+const up = (el: HTMLElement, { x, y }: Point) =>
   fireEvent.pointerUp(el, { clientX: x, clientY: y, pointerId: 1 });
-const click = (el: HTMLElement, x: number, y: number) => {
-  down(el, x, y);
-  up(el, x, y);
+const click = (el: HTMLElement, point: Point) => {
+  down(el, point);
+  up(el, point);
 };
 
 const ring = (c: HTMLElement) =>
@@ -62,7 +68,7 @@ const ring = (c: HTMLElement) =>
 describe("overlays on the cell wall rectangle", () => {
   it("stretches the outline over the far walls of an inner cell", () => {
     const { container, scroller } = renderGrid();
-    click(scroller, 150, 80); // c1, row 1
+    click(scroller, cellCentre(1, 1));
     expect(ring(container)).toHaveStyle({
       width: "101px",
       height: "33px",
@@ -72,7 +78,7 @@ describe("overlays on the cell wall rectangle", () => {
 
   it("keeps the outline inside the last column and the last row", () => {
     const { container, scroller } = renderGrid({ rows: ROWS.slice(0, 3) });
-    click(scroller, 350, 112); // c3, row 2
+    click(scroller, cellCentre(3, 2));
     expect(ring(container)).toHaveStyle({
       width: "100px",
       height: "32px",
@@ -82,7 +88,7 @@ describe("overlays on the cell wall rectangle", () => {
 
   it("starts one pixel in beside the row gutter", () => {
     const { container, scroller } = renderGrid({ enableRowSelection: true });
-    click(scroller, 90, 48); // gutter 40 + c0
+    click(scroller, cellCentre(0, 0, 40));
     expect(ring(container)).toHaveStyle({
       width: "100px",
       transform: "translate(1px, 0px)",
@@ -91,9 +97,9 @@ describe("overlays on the cell wall rectangle", () => {
 
   it("puts the range on the same walls", () => {
     const { container, scroller } = renderGrid();
-    down(scroller, 50, 48);
-    move(scroller, 250, 112);
-    up(scroller, 250, 112); // c0 r0 → c2 r2
+    down(scroller, cellCentre(0, 0));
+    move(scroller, cellCentre(2, 2));
+    up(scroller, cellCentre(2, 2));
     expect(container.querySelector(".dgr-selection-range")).toHaveStyle({
       width: "301px",
       height: "97px",
@@ -103,9 +109,9 @@ describe("overlays on the cell wall rectangle", () => {
 
   it("draws a range as one outline with the active cell left untinted", () => {
     const { container, scroller } = renderGrid();
-    down(scroller, 50, 48);
-    move(scroller, 250, 112);
-    up(scroller, 250, 112); // c0 r0 → c2 r2; the active cell is c2 r2
+    down(scroller, cellCentre(0, 0));
+    move(scroller, cellCentre(2, 2));
+    up(scroller, cellCentre(2, 2));
     expect(container.querySelectorAll(".dgr-selection-range")).toHaveLength(1);
     expect(ring(container)).toHaveAttribute("data-in-range", "");
     const box = (el: HTMLElement) => {
@@ -121,7 +127,6 @@ describe("overlays on the cell wall rectangle", () => {
       ...container.querySelectorAll<HTMLElement>(".dgr-selection-fill"),
     ].map(box);
     expect(fills.length).toBeGreaterThan(0);
-    // Interior of c2 r2: x ∈ [201, 300), y ∈ [65, 96).
     const hole = { x: 201, y: 65, width: 99, height: 31 };
     for (const f of fills) {
       const apart =
@@ -133,7 +138,6 @@ describe("overlays on the cell wall rectangle", () => {
     }
     const area = fills.reduce((s, f) => s + f.width * f.height, 0);
     expect(area).toBe(301 * 97 - 99 * 31);
-    // Fills come before the outline so the outline paints over them.
     const outline = container.querySelector(".dgr-selection-range")!;
     for (const f of container.querySelectorAll(".dgr-selection-fill"))
       expect(
@@ -143,7 +147,7 @@ describe("overlays on the cell wall rectangle", () => {
 
   it("draws a single cell with the ring alone", () => {
     const { container, scroller } = renderGrid();
-    click(scroller, 150, 80);
+    click(scroller, cellCentre(1, 1));
     expect(ring(container)).not.toHaveAttribute("data-in-range");
     expect(container.querySelector(".dgr-selection-fill")).toBeNull();
     expect(container.querySelector(".dgr-selection-range")).toBeNull();
@@ -151,10 +155,10 @@ describe("overlays on the cell wall rectangle", () => {
 
   it("draws a single cell with the ring alone after a drag back to the start", () => {
     const { container, scroller } = renderGrid();
-    down(scroller, 150, 80);
-    move(scroller, 250, 80);
-    move(scroller, 150, 80);
-    up(scroller, 150, 80);
+    down(scroller, cellCentre(1, 1));
+    move(scroller, cellCentre(2, 1));
+    move(scroller, cellCentre(1, 1));
+    up(scroller, cellCentre(1, 1));
     expect(ring(container)).not.toHaveAttribute("data-in-range");
     expect(container.querySelector(".dgr-selection-fill")).toBeNull();
     expect(container.querySelector(".dgr-selection-range")).toBeNull();
@@ -164,8 +168,8 @@ describe("overlays on the cell wall rectangle", () => {
     let reject!: (error: Error) => void;
     const onCellCommit = vi.fn(() => new Promise<void>((_, r) => (reject = r)));
     const { container, scroller } = renderGrid({ onCellCommit });
-    click(scroller, 150, 80);
-    click(scroller, 150, 80); // second click opens the editor
+    click(scroller, cellCentre(1, 1));
+    click(scroller, cellCentre(1, 1));
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "next" },
     });

@@ -34,8 +34,7 @@ export type PlacedCol<T> = {
 export function GridZone<T>(props: {
   gridId: string;
   zone: Zone;
-  /** This zone draws the grid's closing right wall (the right-most rendered zone). */
-  closing?: boolean;
+  drawsClosingRightWall?: boolean;
   placedCols: PlacedCol<T>[];
   /** Zone width → flex basis. */
   total: number;
@@ -58,7 +57,7 @@ export function GridZone<T>(props: {
 }): ReactNode {
   const {
     zone,
-    closing,
+    drawsClosingRightWall,
     placedCols,
     total,
     gutterW,
@@ -85,7 +84,7 @@ export function GridZone<T>(props: {
     <div
       className="dgr-zone"
       data-zone={zone}
-      data-closing-wall={closing ? "" : undefined}
+      data-closing-wall={drawsClosingRightWall ? "" : undefined}
       style={{
         flex: `0 0 ${total}px`,
         left: zone === "left" ? gutterW : undefined,

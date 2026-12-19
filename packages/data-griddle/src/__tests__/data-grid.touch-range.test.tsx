@@ -84,7 +84,6 @@ describe("touch hold range selection", () => {
     expect(onSelectionChange).not.toHaveBeenCalled();
     expect(grid.querySelector(".dgr-focus-ring")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    // A one-cell range is drawn like a single selected cell: the anchor gets the ring.
     expect(grid.querySelector(".dgr-focus-ring")).not.toBeNull();
     expect(grid.querySelector(".dgr-selection-range")).toBeNull();
     expect(move(grid, 950, 112)).toBe(false); // claimed touch move must block browser pan

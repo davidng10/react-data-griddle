@@ -4,9 +4,6 @@ import { DataGrid } from "../../packages/data-griddle/src/index";
 
 import type { Column } from "../../packages/data-griddle/src/index";
 
-// Shared by the grid-polish specs. URL parameters: rows, w, h, rh (row height), frozen=1, gutter=1,
-// select=1 (the team column uses the built-in select editor; "Nobody" fails validation) and tw (the
-// team column's width).
 type Row = {
   id: number;
   name: string;

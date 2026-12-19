@@ -9,7 +9,6 @@ const CYAN: [number, number, number] = [0, 255, 255];
 
 test.use({ viewport: { width: 1100, height: 700 } });
 
-/** Bounding box edges in page coordinates. */
 const rectOf = (locator: Locator) =>
   locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -37,7 +36,7 @@ test("outlines sit on the cell walls without growing the scroll area", async ({
   await expect(ring).toHaveCSS("outline-width", "1px");
   await expect(ring).toHaveCSS("outline-offset", "-1px");
 
-  const last = grid.getByRole("gridcell", { name: "Open", exact: true }).last(); // last column, last row
+  const last = grid.getByRole("gridcell", { name: "Open", exact: true }).last();
   await last.click();
   const l = await rectOf(last);
   expect(await rectOf(ring)).toEqual({
@@ -62,23 +61,22 @@ test("outlines sit on the cell walls without growing the scroll area", async ({
     right: b.right + 1,
     bottom: b.bottom + 1,
   });
-  // Spreadsheet style: one 1px outline, the active cell ("City 3") left untinted.
   await expect(outline).toHaveCSS("border-top-width", "1px");
   await expect(ring).toHaveAttribute("data-in-range", "");
   await expect(ring).toHaveCSS("outline-style", "none");
-  await page.mouse.move(0, 0); // keep hover styles out of the pixels
+  await page.mouse.move(0, 0);
   const WHITE: [number, number, number] = [255, 255, 255];
-  const patch = (r: { left: number; bottom: number }) => ({
+  const textFreeCorner = (r: { left: number; bottom: number }) => ({
     x: r.left + 3,
     y: r.bottom - 6,
     width: 4,
     height: 3,
-  }); // bottom-left corner: inside the cell walls, clear of the text
+  });
   const city2 = await rectOf(
     grid.getByRole("gridcell", { name: "City 2", exact: true })
   );
-  expect(await countColor(page, patch(b), WHITE)).toBe(12);
-  expect(await countColor(page, patch(city2), WHITE)).toBe(0);
+  expect(await countColor(page, textFreeCorner(b), WHITE)).toBe(12);
+  expect(await countColor(page, textFreeCorner(city2), WHITE)).toBe(0);
 });
 
 test("a right-frozen column is hit where it is drawn", async ({ page }) => {
@@ -86,7 +84,7 @@ test("a right-frozen column is hit where it is drawn", async ({ page }) => {
   const grid = page.getByRole("grid", { name: "Polish" });
   const ring = grid.locator('.dgr-zone[data-zone="right"] .dgr-focus-ring');
   const frame = (await grid.boundingBox())!;
-  await page.mouse.click(frame.x + frame.width - 30, frame.y + 48); // blank space
+  await page.mouse.click(frame.x + frame.width - 30, frame.y + 48);
   await expect(grid.locator(".dgr-focus-ring")).toHaveCount(0);
   const cell = grid
     .getByRole("gridcell", { name: "Open", exact: true })
@@ -96,7 +94,7 @@ test("a right-frozen column is hit where it is drawn", async ({ page }) => {
   await page.keyboard.press("Enter");
   const editor = await rectOf(page.locator(".dgr-editor-host"));
   const c = await rectOf(cell);
-  expect(Math.abs(editor.left - c.left)).toBeLessThanOrEqual(2); // the editor opens over the cell
+  expect(Math.abs(editor.left - c.left)).toBeLessThanOrEqual(2);
 });
 
 test("keyboard moves keep the whole outline clear of the frozen bands and edges", async ({
@@ -117,7 +115,7 @@ test("keyboard moves keep the whole outline clear of the frozen bands and edges"
       const b = el.getBoundingClientRect();
       return { bottom: b.top + el.clientTop + el.clientHeight };
     });
-    expect(r.left).toBeGreaterThanOrEqual(left.right + 1); // past the divider shadow
+    expect(r.left).toBeGreaterThanOrEqual(left.right + 1);
     expect(r.right).toBeLessThanOrEqual(right.left - 1);
     expect(r.top).toBeGreaterThanOrEqual(header.bottom);
     expect(r.bottom).toBeLessThanOrEqual(box.bottom);
@@ -153,7 +151,6 @@ test("the last column and last row are closed without growing the scroll area", 
   const last = await rectOf(
     grid.getByRole("gridcell", { name: "Open", exact: true }).last()
   );
-  // One pixel right of the last column, over the middle 20px of its last row.
   expect(
     await countColor(
       page,
@@ -161,7 +158,6 @@ test("the last column and last row are closed without growing the scroll area", 
       MAGENTA
     )
   ).toBe(20);
-  // One pixel under the last row.
   expect(
     await countColor(
       page,
@@ -169,7 +165,6 @@ test("the last column and last row are closed without growing the scroll area", 
       MAGENTA
     )
   ).toBe(20);
-  // One pixel right of the last header cell, in the header's border colour.
   const lastHeader = await rectOf(
     grid.getByRole("columnheader", { name: "status" })
   );
@@ -204,7 +199,6 @@ for (const rh of [32, 44]) {
     await page.goto(`/?s=grid-polish&frozen=1&gutter=1&rh=${rh}`);
     const grid = page.getByRole("grid", { name: "Polish" });
     const host = page.locator(".dgr-editor-host");
-    // An inner cell, the first centre column (beside the frozen divider), and the last row.
     for (const name of ["City 2", "Name 2", "Notes 5"]) {
       const lastRow = name === "Notes 5";
       const cell = grid.getByRole("gridcell", { name, exact: true });
@@ -221,7 +215,6 @@ for (const rh of [32, 44]) {
       expect(frame.left).toBe(ring.left);
       expect(frame.top).toBe(ring.top);
       expect(frame.right).toBe(ring.right);
-      // The last row's ring stops on the closing line; the frame keeps the full row height.
       expect(frame.bottom - ring.bottom).toBe(lastRow ? 1 : 0);
       await expect(host).toHaveCSS("border-top-width", "1px");
       const draft = await host.locator("textarea").evaluate((el) => {
@@ -233,7 +226,6 @@ for (const rh of [32, 44]) {
             r.top + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2,
         };
       });
-      // The design allows 1px; the inner cell measures 0, so a uniform 1px jump is caught there.
       for (const shift of [
         draft.left - text.left,
         draft.middle - text.middle,
@@ -255,12 +247,11 @@ for (const rh of [32, 33, 44, 45]) {
     const host = page.locator(".dgr-editor-host");
     const cell = grid
       .getByRole("gridcell", { name: "Team", exact: true })
-      .nth(1); // an inner cell
+      .nth(1);
     await cell.click();
-    await page.mouse.move(0, 0); // keep hover styles out of the pixels
+    await page.mouse.move(0, 0);
     const ring = await rectOf(grid.locator(".dgr-focus-ring"));
     const c = await rectOf(cell);
-    // Inside the walls, left of where the arrow is drawn (frame.right - 11 - 12).
     const clip = {
       x: c.left + 2,
       y: c.top + 2,
@@ -275,7 +266,7 @@ for (const rh of [32, 33, 44, 45]) {
     await expect(select).toBeFocused();
     await expect(select).toHaveCSS("appearance", "none");
     const frame = await rectOf(host);
-    expect(frame).toEqual(ring); // the frame is still the outline's rectangle
+    expect(frame).toEqual(ring);
 
     const arrow = host.locator(".dgr-editor-chevron");
     await expect(arrow).toBeVisible();
@@ -284,7 +275,6 @@ for (const rh of [32, 33, 44, 45]) {
       const a = await rectOf(arrow);
       const s = await rectOf(select);
       expect(a.right - a.left).toBe(12);
-      // The host's 1px border plus the cell's 10px inline padding, as the text on the left.
       expect(frame.right - a.right).toBe(11);
       expect(
         Math.abs((a.top + a.bottom) / 2 - (s.top + s.bottom) / 2)
@@ -303,7 +293,6 @@ for (const rh of [32, 33, 44, 45]) {
     expect(after!.left - before!.left).toBe(0);
     expect(after!.top - before!.top).toBe(0);
 
-    // A rejected option keeps the editor open with the message under the select.
     await select.selectOption("Nobody");
     await expect(host.locator(".dgr-editor-error")).toBeVisible();
     await centred();
@@ -367,7 +356,6 @@ test.describe("without a touch pointer", () => {
       expect(await textarea.evaluate((el) => el.scrollHeight)).toBeGreaterThan(
         260
       );
-      // No room is kept for a tab that is not shown: the frame fills the viewport.
       await expect
         .poll(async () => rectOf(host))
         .toEqual({
@@ -380,7 +368,6 @@ test.describe("without a touch pointer", () => {
   });
 });
 
-// The Cancel / Save tab only shows where `(any-pointer: coarse)` matches.
 test.describe("with a touch pointer", () => {
   test.use({ hasTouch: true });
 
@@ -407,14 +394,14 @@ test.describe("with a touch pointer", () => {
   }) => {
     await page.goto("/?s=grid-polish");
     const grid = page.getByRole("grid", { name: "Polish" });
-    await grid.getByRole("gridcell", { name: "2", exact: true }).click(); // the 60px id column
+    await grid.getByRole("gridcell", { name: "2", exact: true }).click();
     await page.keyboard.press("Enter");
     const frame = await rectOf(page.locator(".dgr-editor-host"));
     const actions = page.locator(".dgr-editor-actions");
     const tab = await rectOf(actions);
     await expect(actions).toHaveAttribute("data-placement", "below");
     expect(tab.top).toBe(frame.bottom + 3);
-    expect(tab.left).toBe(frame.left); // wider than the frame: left-aligned, grows rightwards
+    expect(tab.left).toBe(frame.left);
     const save = page.getByRole("button", { name: "Save" });
     await expect(save).toHaveCSS("background-color", "rgb(37, 99, 235)");
     await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
@@ -424,7 +411,7 @@ test.describe("with a touch pointer", () => {
     await grid.getByRole("gridcell", { name: "Notes 2", exact: true }).click();
     await page.keyboard.press("Enter");
     const wide = await rectOf(page.locator(".dgr-editor-host"));
-    expect((await rectOf(actions)).right).toBeCloseTo(wide.right, 1); // right-aligned when it fits
+    expect((await rectOf(actions)).right).toBeCloseTo(wide.right, 1);
   });
 
   test("the action tab stays attached while the draft grows", async ({
@@ -438,8 +425,7 @@ test.describe("with a touch pointer", () => {
       "data-placement",
       "below"
     );
-    // Measured in the same task as the input, before any animation frame can re-place the tab.
-    const gap = await page.evaluate(async () => {
+    const gap = await page.evaluate(() => {
       const host = document.querySelector(".dgr-editor-host")!;
       const tab = host.querySelector(".dgr-editor-actions")!;
       const textarea = host.querySelector("textarea")!;
@@ -448,7 +434,6 @@ test.describe("with a touch pointer", () => {
         "value"
       )!.set!.call(textarea, "Notes 2\nline\nline");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      await Promise.resolve(); // let React flush the discrete update
       return (
         tab.getBoundingClientRect().top - host.getBoundingClientRect().bottom
       );
@@ -461,14 +446,13 @@ test.describe("with a touch pointer", () => {
   }) => {
     await page.goto("/?s=grid-polish");
     const grid = page.getByRole("grid", { name: "Polish" });
-    await grid.getByRole("gridcell", { name: "2", exact: true }).click(); // the 60px id column
+    await grid.getByRole("gridcell", { name: "2", exact: true }).click();
     const ring = await rectOf(grid.locator(".dgr-focus-ring"));
     await page.keyboard.press("Enter");
     const host = page.locator(".dgr-editor-host");
     await host.locator("textarea").fill("");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(host.locator(".dgr-editor-error")).toBeVisible();
-    // The message starts at the same x as the draft above it.
     const [messageInset, draftInset] = await host.evaluate((el) => {
       const inset = (selector: string) => {
         const node = el.querySelector(selector)!;
@@ -508,7 +492,6 @@ test.describe("with a touch pointer", () => {
       const host = page.locator(".dgr-editor-host");
       const textarea = host.locator("textarea");
       await textarea.fill(Array(40).fill("line").join("\n"));
-      // The draft really is taller than the viewport, and the frame is capped and moved on screen.
       expect(await textarea.evaluate((el) => el.scrollHeight)).toBeGreaterThan(
         260
       );

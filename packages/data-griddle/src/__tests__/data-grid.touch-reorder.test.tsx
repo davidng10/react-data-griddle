@@ -419,7 +419,7 @@ describe("touch column reordering", () => {
             ? [...frozenColumns, center]
             : [center, ...frozenColumns],
       });
-      const start = frozen === "left" ? 40 : 140; // right band drawn at [100, 400)
+      const start = frozen === "left" ? 40 : 140;
       const end = frozen === "left" ? 600 : 390;
       hold(grid, start);
       move(grid, end);

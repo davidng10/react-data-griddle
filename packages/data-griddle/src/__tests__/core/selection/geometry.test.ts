@@ -37,7 +37,11 @@ const geom: GridGeometry = {
   rowHeight: 32,
   columnOrder: ["L0", "C0", "C1", "C2", "R0"],
   placement: (id) => COLS[id],
-  zoneBounds: { left: [0, 80], center: [1, 299], right: [0, 60] },
+  paintableX: {
+    left: { min: 0, max: 80 },
+    center: { min: 1, max: 299 },
+    right: { min: 0, max: 60 },
+  },
 };
 
 describe("stepCoord", () => {
@@ -270,7 +274,7 @@ describe("cellViewportRect", () => {
   });
 
   it("places a frozen-right cell after the centre zone when content is narrower", () => {
-    const narrow = { ...baseView, contentWidth: 480 }; // 40 + 80 + 300 + 60
+    const narrow = { ...baseView, contentWidth: 480 };
     expect(
       cellViewportRect({ rowIndex: 0, columnId: "R0" }, geom, narrow)
     ).toMatchObject({ x: 420 });
@@ -535,7 +539,7 @@ describe("toWallRect", () => {
   it("uses the full centre zone when nothing is frozen beside it", () => {
     const open = {
       ...geom,
-      zoneBounds: { ...geom.zoneBounds, center: [0, 300] as const },
+      paintableX: { ...geom.paintableX, center: { min: 0, max: 300 } },
     };
     expect(wall("C0", 0, open)).toMatchObject({ x: 0, width: 101 });
     expect(wall("C2", 0, open)).toMatchObject({ x: 200, width: 100 });
@@ -544,7 +548,7 @@ describe("toWallRect", () => {
     const empty = {
       ...geom,
       rowCount: 0,
-      zoneBounds: { ...geom.zoneBounds, center: [1, 0] as const },
+      paintableX: { ...geom.paintableX, center: { min: 1, max: 0 } },
     };
     expect(
       toWallRect({ zone: "center", x: 0, y: 0, width: 0, height: 0 }, empty)
@@ -580,7 +584,6 @@ describe("rangeFillRects", () => {
     q.y >= outer.y &&
     q.x + q.width <= outer.x + outer.width &&
     q.y + q.height <= outer.y + outer.height;
-  // A 3×3 range of 100×32 cells on wall rectangles: x∈[0, 301), y∈[0, 97).
   const range = r(0, 0, 301, 97);
 
   it("cuts the interior of a middle active cell out of the tint", () => {
@@ -634,7 +637,6 @@ describe("rightBandStart", () => {
 });
 
 describe("scrollOffsetsForCell", () => {
-  // Content 480 × 352 in a 300 × 160 viewport. Centre viewport is x ∈ [120, 240).
   const view: ViewportInfo = {
     scrollLeft: 0,
     scrollTop: 0,
@@ -652,15 +654,15 @@ describe("scrollOffsetsForCell", () => {
   ) => scrollOffsetsForCell({ rowIndex, columnId }, geom, { ...view, ...v });
 
   it("clears the right band by the wall plus the divider", () => {
-    expect(at("C1", 0).scrollLeft).toBe(82); // 120 + 200 + 2 − 240
+    expect(at("C1", 0).scrollLeft).toBe(82);
   });
   it("clears the left divider by one pixel", () => {
     expect(at("C1", 0, { scrollLeft: 150 }).scrollLeft).toBe(99);
   });
   it("never scrolls past either end", () => {
-    expect(at("C2", 0).scrollLeft).toBe(180); // 182 wanted, 480 − 300 available
+    expect(at("C2", 0).scrollLeft).toBe(180);
     expect(at("C0", 0, { scrollLeft: 50 }).scrollLeft).toBe(0);
-    expect(at("C0", 9).scrollTop).toBe(192); // 193 wanted, 352 − 160 available
+    expect(at("C0", 9).scrollTop).toBe(192);
   });
   it("leaves frozen and unknown columns alone horizontally", () => {
     expect(at("L0", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
@@ -668,7 +670,7 @@ describe("scrollOffsetsForCell", () => {
     expect(at("ZZ", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
   });
   it("clears the bottom edge by the wall", () => {
-    expect(at("C0", 5).scrollTop).toBe(65); // 32 + 6 × 32 + 1 − 160
+    expect(at("C0", 5).scrollTop).toBe(65);
   });
   it("aligns with the sticky header with no extra clearance", () => {
     expect(at("C0", 2, { scrollTop: 100 }).scrollTop).toBe(64);
@@ -681,7 +683,7 @@ describe("scrollOffsetsForCell", () => {
       clientWidth: 150,
       contentWidth: 300,
     };
-    expect(at("C1", 0, bare).scrollLeft).toBe(51); // 200 + 1 − 150
+    expect(at("C1", 0, bare).scrollLeft).toBe(51);
     expect(at("C1", 0, { ...bare, scrollLeft: 150 }).scrollLeft).toBe(100);
   });
   it("does not move a cell that is already clear", () => {

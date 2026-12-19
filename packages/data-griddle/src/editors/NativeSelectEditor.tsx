@@ -1,6 +1,3 @@
-// Dependency-free select editor. It renders transparently inside the grid-owned editor host; pending
-// and failed asynchronous commits are displayed by `PendingOverlay`.
-
 import { useId, useRef } from "react";
 
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
@@ -8,11 +5,6 @@ import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-is
 import type { SelectOption } from "../core/types";
 import type { DefaultEditorApi } from "./default-editor-api";
 
-/**
- * The default editor for `type: 'select'` columns — a bare native `<select>` (zero-dep, no
- * expand). Picking an option commits immediately; Escape cancels. The browser's arrow is hidden;
- * the grid draws a quiet chevron that ignores the pointer, so a press on it still opens the list.
- */
 export function NativeSelectEditor(props: {
   label: string;
   api: DefaultEditorApi;
@@ -26,7 +18,6 @@ export function NativeSelectEditor(props: {
   }, []);
   const errorId = useId();
   const value = api.draft == null ? "" : String(api.draft);
-  // Borderless/transparent — fills the grid-owned host panel.
   return (
     <>
       <div className="dgr-editor-select">
