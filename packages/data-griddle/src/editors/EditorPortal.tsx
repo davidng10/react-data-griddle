@@ -19,7 +19,8 @@ import {
 import { useEditorTheme } from "../hooks/useEditorTheme";
 import { inertAttribute } from "../internal/inert";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
-import { FloatingTextEditor, NativeSelectEditor } from "./FloatingTextEditor";
+import { FloatingTextEditor } from "./FloatingTextEditor";
+import { NativeSelectEditor } from "./NativeSelectEditor";
 import { EDITOR_TAB_GAP, placeEditorTab } from "./editor-placement";
 
 import type { CSSProperties, ReactNode, RefObject } from "react";
