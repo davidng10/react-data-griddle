@@ -65,6 +65,7 @@
 .dgr-cell,
 .dgr-header-cell,
 .dgr-gutter-cell,
+.dgr-selection-fill,
 .dgr-selection-range,
 .dgr-focus-ring,
 .dgr-pending-cell,
@@ -227,14 +228,22 @@ textarea.dgr-editor-input {
   margin: 0;
   accent-color: var(--dgr-focus-color, #2563eb);
 }
-:where(.dgr-selection-range) {
+:where(.dgr-selection-fill) {
+  /* The range tint, cut around the active cell's interior. */
   background: var(--dgr-selection-background, rgb(37 99 235 / 12%));
+}
+:where(.dgr-selection-range) {
+  /* One outline around the whole range (per zone). */
   border: 1px solid var(--dgr-selection-border-color, #2563eb);
 }
 :where(.dgr-focus-ring) {
   /* The box is the cell's wall rectangle; the outline is drawn inside it. */
   outline: 2px solid var(--dgr-focus-color, #2563eb);
   outline-offset: -2px;
+}
+:where(.dgr-focus-ring[data-in-range]) {
+  /* Inside a range the untinted cell marks the active cell. Forced colours draws the ring again. */
+  outline: none;
 }
 :where(.dgr-resize-indicator) {
   background: var(--dgr-resize-indicator-color, #2563eb);

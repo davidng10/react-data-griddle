@@ -82,9 +82,13 @@ describe("touch hold range selection", () => {
     pointer(grid, "pointerDown");
     act(() => vi.advanceTimersByTime(499));
     expect(onSelectionChange).not.toHaveBeenCalled();
+    expect(grid.querySelector(".dgr-focus-ring")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    expect(grid.querySelector(".dgr-selection-range")).not.toBeNull();
+    // A one-cell range is drawn like a single selected cell: the anchor gets the ring.
+    expect(grid.querySelector(".dgr-focus-ring")).not.toBeNull();
+    expect(grid.querySelector(".dgr-selection-range")).toBeNull();
     expect(move(grid, 950, 112)).toBe(false); // claimed touch move must block browser pan
+    expect(grid.querySelector(".dgr-selection-range")).not.toBeNull();
     expect(onSelectionChange.mock.lastCall?.[0].range).toEqual({
       anchor: { rowIndex: 0, columnId: "left" },
       focus: { rowIndex: 2, columnId: "right" },

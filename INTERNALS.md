@@ -191,6 +191,13 @@ right and down, clamped to the zone's paintable area, so inner walls are painted
 are sat inside. The pending value keeps the cell's own box and is drawn under the outline; the error
 flash is drawn over it.
 
+A range of two or more cells is drawn spreadsheet style, per zone: `.dgr-selection-fill` elements
+carry the tint and cover the range's wall rectangle except the active cell's interior (the pieces
+come from `rangeFillRects`, so no clip-path is needed), then one `.dgr-selection-range` outline is
+drawn over them. The active cell's `.dgr-focus-ring` stays in the DOM with `data-in-range` and draws
+nothing by default; the forced-colours rules draw it again, because the tint all but disappears
+there. A one-cell range is drawn like a single selected cell.
+
 `GridZone` builds one cell context and accessor result and passes it to both the class callback and
 the renderer. Memoized cell components only receive the resolved class string. Selection and focus
 stay in overlay subscriptions.

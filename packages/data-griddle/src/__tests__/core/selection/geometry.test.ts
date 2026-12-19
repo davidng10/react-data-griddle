@@ -5,6 +5,7 @@ import {
   cellViewportRect,
   dragBounds,
   dropIndexAtX,
+  rangeFillRects,
   rangeToZoneRects,
   reorderWithinZone,
   rightBandStart,
@@ -18,6 +19,7 @@ import type {
   GridGeometry,
   ViewportInfo,
   Zone,
+  ZoneRect,
 } from "../../../core/selection/geometry";
 
 // A fixture grid: 1 frozen-left col, 3 center cols, 1 frozen-right col.
@@ -550,6 +552,75 @@ describe("toWallRect", () => {
       width: 0,
       height: 0,
     });
+  });
+});
+
+describe("rangeFillRects", () => {
+  const r = (
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): ZoneRect => ({
+    zone: "center",
+    x,
+    y,
+    width,
+    height,
+  });
+  const area = (rects: ZoneRect[]) =>
+    rects.reduce((sum, q) => sum + q.width * q.height, 0);
+  const overlaps = (a: ZoneRect, b: ZoneRect) =>
+    a.x < b.x + b.width &&
+    b.x < a.x + a.width &&
+    a.y < b.y + b.height &&
+    b.y < a.y + a.height;
+  const inside = (q: ZoneRect, outer: ZoneRect) =>
+    q.x >= outer.x &&
+    q.y >= outer.y &&
+    q.x + q.width <= outer.x + outer.width &&
+    q.y + q.height <= outer.y + outer.height;
+  // A 3×3 range of 100×32 cells on wall rectangles: x∈[0, 301), y∈[0, 97).
+  const range = r(0, 0, 301, 97);
+
+  it("cuts the interior of a middle active cell out of the tint", () => {
+    const active = r(100, 32, 101, 33);
+    const hole = r(101, 33, 99, 31);
+    const fills = rangeFillRects(range, active);
+    expect(fills).toHaveLength(4);
+    for (const f of fills) {
+      expect(overlaps(f, hole)).toBe(false);
+      expect(inside(f, range)).toBe(true);
+      expect(f.zone).toBe("center");
+    }
+    for (let i = 0; i < fills.length; i++)
+      for (let j = i + 1; j < fills.length; j++)
+        expect(overlaps(fills[i], fills[j])).toBe(false);
+    expect(area(fills)).toBe(301 * 97 - 99 * 31);
+  });
+
+  it("keeps the strips under the range edge when the active cell is in a corner", () => {
+    const fills = rangeFillRects(range, r(200, 64, 101, 33));
+    const hole = r(201, 65, 99, 31);
+    for (const f of fills) expect(overlaps(f, hole)).toBe(false);
+    expect(area(fills)).toBe(301 * 97 - 99 * 31);
+    expect(fills.every((f) => f.width > 0 && f.height > 0)).toBe(true);
+  });
+
+  it("tints the whole range when the active cell is in another zone", () => {
+    expect(rangeFillRects(range, null)).toEqual([range]);
+  });
+
+  it("tints the whole range when the hole misses it", () => {
+    expect(rangeFillRects(range, r(400, 200, 101, 33))).toEqual([range]);
+  });
+
+  it("returns no empty or negative pieces for a one-row range", () => {
+    const row = r(0, 0, 301, 33);
+    const fills = rangeFillRects(row, r(0, 0, 101, 33));
+    expect(fills.every((f) => f.width > 0 && f.height > 0)).toBe(true);
+    expect(area(fills)).toBe(301 * 33 - 99 * 31);
+    for (const f of fills) expect(overlaps(f, r(1, 1, 99, 31))).toBe(false);
   });
 });
 

@@ -54,12 +54,30 @@ test("outlines sit on the cell walls without growing the scroll area", async ({
   await to.hover();
   await page.mouse.up();
   const [a, b] = [await rectOf(from), await rectOf(to)];
-  expect(await rectOf(grid.locator(".dgr-selection-range"))).toEqual({
+  const outline = grid.locator(".dgr-selection-range");
+  expect(await rectOf(outline)).toEqual({
     left: a.left,
     top: a.top,
     right: b.right + 1,
     bottom: b.bottom + 1,
   });
+  // Spreadsheet style: one 1px outline, the active cell ("City 3") left untinted.
+  await expect(outline).toHaveCSS("border-top-width", "1px");
+  await expect(ring).toHaveAttribute("data-in-range", "");
+  await expect(ring).toHaveCSS("outline-style", "none");
+  await page.mouse.move(0, 0); // keep hover styles out of the pixels
+  const WHITE: [number, number, number] = [255, 255, 255];
+  const patch = (r: { left: number; bottom: number }) => ({
+    x: r.left + 3,
+    y: r.bottom - 6,
+    width: 4,
+    height: 3,
+  }); // bottom-left corner: inside the cell walls, clear of the text
+  const city2 = await rectOf(
+    grid.getByRole("gridcell", { name: "City 2", exact: true })
+  );
+  expect(await countColor(page, patch(b), WHITE)).toBe(12);
+  expect(await countColor(page, patch(city2), WHITE)).toBe(0);
 });
 
 test("a right-frozen column is hit where it is drawn", async ({ page }) => {

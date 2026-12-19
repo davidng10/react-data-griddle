@@ -170,6 +170,36 @@ export function toWallRect(rect: ZoneRect, geom: GridGeometry): ZoneRect {
   };
 }
 
+/** The tinted parts of a range's wall rectangle: all of it except the active cell's interior
+ *  (its wall rectangle inset by 1px). `active` is null when the active cell is in another zone. */
+export function rangeFillRects(
+  range: ZoneRect,
+  active: ZoneRect | null
+): ZoneRect[] {
+  if (!active) return [range];
+  const right = range.x + range.width;
+  const bottom = range.y + range.height;
+  // The hole, clipped to the range.
+  const hx = Math.max(active.x + 1, range.x);
+  const hy = Math.max(active.y + 1, range.y);
+  const hr = Math.min(active.x + active.width - 1, right);
+  const hb = Math.min(active.y + active.height - 1, bottom);
+  if (hr <= hx || hb <= hy) return [range];
+  const piece = (x: number, y: number, r: number, b: number): ZoneRect => ({
+    zone: range.zone,
+    x,
+    y,
+    width: r - x,
+    height: b - y,
+  });
+  return [
+    piece(range.x, range.y, right, hy), // above, full width
+    piece(range.x, hb, right, bottom), // below, full width
+    piece(range.x, hy, hx, hb), // left
+    piece(hr, hy, right, hb), // right
+  ].filter((p) => p.width > 0 && p.height > 0);
+}
+
 /**
  * Live layout snapshot of the scroll container, in pixels. Everything the viewport math needs
  * that GridGeometry doesn't carry (it's read from the DOM each reposition).
