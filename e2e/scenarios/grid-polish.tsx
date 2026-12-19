@@ -4,7 +4,7 @@ import { DataGrid } from "../../packages/data-griddle/src/index";
 
 import type { Column } from "../../packages/data-griddle/src/index";
 
-// Shared by the grid-polish specs. URL parameters: rows, w, h, frozen=1, gutter=1.
+// Shared by the grid-polish specs. URL parameters: rows, w, h, rh (row height), frozen=1, gutter=1.
 type Row = {
   id: number;
   name: string;
@@ -24,6 +24,7 @@ export default function GridPolish() {
   const rowCount = num("rows", 5);
   const w = num("w", 900);
   const h = num("h", 400);
+  const rowHeight = num("rh", 32);
   const frozen = params.get("frozen") === "1";
   const gutter = params.get("gutter") === "1";
 
@@ -65,6 +66,7 @@ export default function GridPolish() {
         rows={rows}
         columns={columns}
         getRowId={(r) => r.id}
+        rowHeight={rowHeight}
         enableRowSelection={gutter}
         onCellCommit={async ({ rowId, columnId, nextValue }) => {
           setRows((prev) =>

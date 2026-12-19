@@ -68,6 +68,13 @@ describe("built-in editor frame", () => {
     expect(input.style.maxWidth).toBe("");
   });
 
+  it("keeps a short draft one row tall inside the 1px frame", () => {
+    const { scroller } = renderGrid();
+    const input = open(scroller); // jsdom measures scrollHeight as 0
+    // The frame is rowHeight + 1 tall; its two 1px borders leave rowHeight - 1.
+    expect(input.style.height).toBe("31px");
+  });
+
   it("leaves a custom editor's host as it was", () => {
     const columns = cols().map((c) => ({
       ...c,

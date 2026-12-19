@@ -34,7 +34,8 @@ test("outlines sit on the cell walls without growing the scroll area", async ({
     right: c.right + 1,
     bottom: c.bottom + 1,
   });
-  await expect(ring).toHaveCSS("outline-width", "2px");
+  await expect(ring).toHaveCSS("outline-width", "1px");
+  await expect(ring).toHaveCSS("outline-offset", "-1px");
 
   const last = grid.getByRole("gridcell", { name: "Open", exact: true }).last(); // last column, last row
   await last.click();
@@ -196,48 +197,54 @@ test("the last column and last row are closed without growing the scroll area", 
   ).toBe(0);
 });
 
-test("the built-in editor opens on the cell's walls without moving the text", async ({
-  page,
-}) => {
-  await page.goto("/?s=grid-polish&frozen=1&gutter=1");
-  const grid = page.getByRole("grid", { name: "Polish" });
-  const host = page.locator(".dgr-editor-host");
-  // An inner cell, the first centre column (beside the frozen divider), and the last row.
-  for (const name of ["City 2", "Name 2", "Notes 5"]) {
-    const lastRow = name === "Notes 5";
-    const cell = grid.getByRole("gridcell", { name, exact: true });
-    await cell.click();
-    const ring = await rectOf(grid.locator(".dgr-focus-ring"));
-    const text = await cell.evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const r = range.getBoundingClientRect();
-      return { left: r.left, middle: (r.top + r.bottom) / 2 };
-    });
-    await page.keyboard.press("Enter");
-    const frame = await rectOf(host);
-    expect(frame.left).toBe(ring.left);
-    expect(frame.top).toBe(ring.top);
-    expect(frame.right).toBe(ring.right);
-    // The last row's ring stops on the closing line; the frame keeps the full row height.
-    expect(frame.bottom - ring.bottom).toBe(lastRow ? 1 : 0);
-    await expect(host).toHaveCSS("border-top-width", "2px");
-    const draft = await host.locator("textarea").evaluate((el) => {
-      const s = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      return {
-        left: r.left + parseFloat(s.paddingLeft),
-        middle: r.top + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2,
-      };
-    });
-    // The design allows 1px; the inner cell measures 0, so a uniform 1px jump is caught there.
-    for (const shift of [draft.left - text.left, draft.middle - text.middle]) {
-      if (name === "City 2") expect(Math.abs(shift)).toBeLessThan(0.5);
-      else expect(Math.abs(shift)).toBeLessThanOrEqual(1);
+for (const rh of [32, 44]) {
+  test(`the built-in editor opens on the cell's walls without moving the text (row height ${rh})`, async ({
+    page,
+  }) => {
+    await page.goto(`/?s=grid-polish&frozen=1&gutter=1&rh=${rh}`);
+    const grid = page.getByRole("grid", { name: "Polish" });
+    const host = page.locator(".dgr-editor-host");
+    // An inner cell, the first centre column (beside the frozen divider), and the last row.
+    for (const name of ["City 2", "Name 2", "Notes 5"]) {
+      const lastRow = name === "Notes 5";
+      const cell = grid.getByRole("gridcell", { name, exact: true });
+      await cell.click();
+      const ring = await rectOf(grid.locator(".dgr-focus-ring"));
+      const text = await cell.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return { left: r.left, middle: (r.top + r.bottom) / 2 };
+      });
+      await page.keyboard.press("Enter");
+      const frame = await rectOf(host);
+      expect(frame.left).toBe(ring.left);
+      expect(frame.top).toBe(ring.top);
+      expect(frame.right).toBe(ring.right);
+      // The last row's ring stops on the closing line; the frame keeps the full row height.
+      expect(frame.bottom - ring.bottom).toBe(lastRow ? 1 : 0);
+      await expect(host).toHaveCSS("border-top-width", "1px");
+      const draft = await host.locator("textarea").evaluate((el) => {
+        const s = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left + parseFloat(s.paddingLeft),
+          middle:
+            r.top + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2,
+        };
+      });
+      // The design allows 1px; the inner cell measures 0, so a uniform 1px jump is caught there.
+      for (const shift of [
+        draft.left - text.left,
+        draft.middle - text.middle,
+      ]) {
+        if (name === "City 2") expect(Math.abs(shift)).toBeLessThan(0.5);
+        else expect(Math.abs(shift)).toBeLessThanOrEqual(1);
+      }
+      await page.keyboard.press("Escape");
     }
-    await page.keyboard.press("Escape");
-  }
-});
+  });
+}
 
 test("the action tab hangs under the editor and survives a button reset", async ({
   page,

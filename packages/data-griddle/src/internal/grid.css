@@ -238,8 +238,8 @@ textarea.dgr-editor-input {
 }
 :where(.dgr-focus-ring) {
   /* The box is the cell's wall rectangle; the outline is drawn inside it. */
-  outline: 2px solid var(--dgr-focus-color, #2563eb);
-  outline-offset: -2px;
+  outline: 1px solid var(--dgr-focus-color, #2563eb);
+  outline-offset: -1px;
 }
 :where(.dgr-focus-ring[data-in-range]) {
   /* Inside a range the untinted cell marks the active cell. Forced colours draws the ring again. */
@@ -279,7 +279,6 @@ textarea.dgr-editor-input {
   box-shadow: var(--dgr-editor-shadow, 0 2px 12px rgb(0 0 0 / 12%));
 }
 :where(.dgr-editor-host[data-default-editor]) {
-  border-width: 2px;
   border-radius: var(--dgr-editor-radius, 2px);
 }
 :where(.dgr-editor-host[data-invalid]) {
@@ -296,15 +295,15 @@ textarea.dgr-editor-input {
   color: inherit;
   border-radius: 0;
 }
-/* The first line starts at the cell's text x and is centred on the cell's text: the frame's 2px
+/* The first line starts at the cell's text x and is centred on the cell's text: the frame's 1px
    border plus this padding equal the cell's 1px wall plus its inline padding. 0.7em is half the
    editor's line-height. */
 textarea.dgr-editor-input {
   padding: var(
     --dgr-editor-padding,
-    max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 1px - 0.7em))
-      calc(var(--dgr-cell-padding-inline, 10px) - 1px)
-      max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 2px - 0.7em))
+    max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 0.7em))
+      var(--dgr-cell-padding-inline, 10px)
+      max(0px, calc(var(--dgr-editor-row-height, 32px) / 2 - 1px - 0.7em))
   );
 }
 select.dgr-editor-input {
@@ -396,7 +395,7 @@ select.dgr-editor-input {
   width: 100%;
 }
 select.dgr-editor-input {
-  min-height: calc(var(--dgr-editor-row-height, 32px) - 3px);
+  min-height: calc(var(--dgr-editor-row-height, 32px) - 1px);
 }
 /* Structural: the tab floats outside the frame, positioned by EditorPortal. */
 .dgr-editor-actions {

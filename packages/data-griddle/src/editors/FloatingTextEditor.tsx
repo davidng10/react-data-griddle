@@ -45,13 +45,13 @@ export function FloatingTextEditor(props: {
   }, []);
 
   // Auto-resize: grow the textarea to fit its content, never below one row's wall rectangle minus
-  // the frame's two 2px borders.
+  // the frame's two 1px borders.
   useLayoutEffect(() => {
     const ta = ref.current;
     if (!ta) return;
     const resize = () => {
       ta.style.height = "auto";
-      ta.style.height = `${Math.max(rowHeight - 3, ta.scrollHeight)}px`;
+      ta.style.height = `${Math.max(rowHeight - 1, ta.scrollHeight)}px`;
     };
     resize();
     const host = ta.closest(".dgr-editor-host");
