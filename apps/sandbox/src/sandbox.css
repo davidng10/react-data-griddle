@@ -1,5 +1,14 @@
 /* Page chrome only. Never select .dgr-* here, and keep inherited properties such as fonts off the
-   frames: the grid must render with only its own CSS. */
+   frames: the grid must render with only its own CSS. Dark mode adds the docs site's grid theme, from
+   apps/docs/app/grid-dark.css. */
+:root {
+  color-scheme: light;
+}
+/* Also gives the page and native controls their dark colors. */
+:root.dark {
+  color-scheme: dark;
+}
+
 .sandbox {
   display: flex;
   flex-direction: column;
@@ -12,8 +21,8 @@
   align-items: center;
   gap: 4px 12px;
   padding: 6px 8px;
-  border-bottom: 1px solid #d4d4d8;
-  background: #fafafa;
+  border-bottom: 1px solid light-dark(#d4d4d8, #404040);
+  background: light-dark(#fafafa, #262626);
   font:
     12px/1.5 system-ui,
     sans-serif;
@@ -64,7 +73,7 @@
   flex: none;
   align-items: center;
   padding: 0 12px;
-  background: #e4e4e7;
+  background: light-dark(#e4e4e7, #303030);
   font:
     12px/1.5 system-ui,
     sans-serif;

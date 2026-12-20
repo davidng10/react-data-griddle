@@ -37,8 +37,7 @@ The same tokens work in a stylesheet, scoped to a class you pass as `className`:
   --dgr-background: #111827;
   --dgr-text-color: #f3f4f6;
   --dgr-header-background: #1f2937;
-  --dgr-cell-border-color: #374151;
-  --dgr-header-border-color: #4b5563;
+  --dgr-border-color: #4b5563;
   --dgr-frozen-divider-color: #64748b;
   --dgr-focus-color: #93c5fd;
   --dgr-skeleton-bar-color: #374151;
@@ -53,36 +52,35 @@ token, each element resolves that fallback on its own. Keep the body, header, sk
 pending backgrounds opaque, or scrolled content shows through frozen columns. The grid doesn't check
 contrast, so check your own color pairs.
 
-| Token                              | Default                                                      | Purpose                                                         |
-| ---------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- |
-| `--dgr-background`                 | `#fff`                                                       | Frame, body, cells, pending values                              |
-| `--dgr-border-radius`              | `4px`                                                        | Outer frame corner radius                                       |
-| `--dgr-text-color`                 | `#1c1917`                                                    | Text; draft notice fallback is `#44403c`                        |
-| `--dgr-font-family`                | `system-ui, sans-serif`                                      | Grid and editor typography                                      |
-| `--dgr-font-size`                  | `13px`                                                       | Grid and editor type size                                       |
-| `--dgr-cell-padding-inline`        | `10px`                                                       | Cell/header/pending horizontal padding                          |
-| `--dgr-cell-border-color`          | `#f0efee`                                                    | Body cell/pending grid lines; discard-button fallback `#d6d3d1` |
-| `--dgr-header-background`          | `#f5f5f4`                                                    | Headers and discard button                                      |
-| `--dgr-header-font-weight`         | `600`                                                        | Column header weight                                            |
-| `--dgr-header-border-color`        | `#e7e5e4`                                                    | Header/gutter right borders, pending spinner track              |
-| `--dgr-frozen-divider-color`       | `#d6d3d1`                                                    | Frozen dividers, header-row bottom edge, draft notice border    |
-| `--dgr-selection-background`       | `rgb(37 99 235 / 12%)`                                       | Range tint (every range cell except the active one)             |
-| `--dgr-selection-border-color`     | `#2563eb`                                                    | Outline around the whole range                                  |
-| `--dgr-focus-color`                | `#2563eb`                                                    | Single-cell outline, editor border, Save button                 |
-| `--dgr-resize-indicator-color`     | `#2563eb`                                                    | Resize guide                                                    |
-| `--dgr-reorder-indicator-color`    | `#2563eb`                                                    | Column drop guide                                               |
-| `--dgr-skeleton-background`        | `--dgr-background`, then `#fff`                              | Opaque skeleton backing                                         |
-| `--dgr-skeleton-bar-color`         | `#f5f5f4`                                                    | Masked skeleton bars                                            |
-| `--dgr-pending-color`              | Text `#78716c`; spinner arc `#2563eb`                        | Saving value and activity                                       |
-| `--dgr-error-color`                | `#dc2626`; error-footer divider `#fecaca`                    | Editor/commit error border and text                             |
-| `--dgr-error-background`           | Commit flash `rgb(220 38 38 / 10%)`; editor footer `#fef2f2` | Error fill                                                      |
-| `--dgr-editor-background`          | `--dgr-background`, then `#fff`                              | Portal panel and native options                                 |
-| `--dgr-editor-radius`              | Built-in editors 2px; custom editors 4px                     | Panel corners                                                   |
-| `--dgr-editor-shadow`              | `0 2px 12px rgb(0 0 0 / 12%)`                                | Panel shadow                                                    |
-| `--dgr-editor-padding`             | Aligned to the cell's text; select keeps 18px for its arrow  | Built-in editor content padding                                 |
-| `--dgr-loading-overlay-background` | `rgb(255 255 255 / 65%)`                                     | Retained-result refresh overlay                                 |
-| `--dgr-loading-indicator-color`    | `#57534e`                                                    | Default refresh spinner                                         |
-| `--dgr-empty-color`                | `#78716c`                                                    | Empty-result content                                            |
+| Token                              | Default                                                      | Purpose                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `--dgr-background`                 | `#fff`                                                       | Frame, body, cells, pending values                                                                 |
+| `--dgr-border-radius`              | `4px`                                                        | Outer frame corner radius                                                                          |
+| `--dgr-text-color`                 | `#1c1917`                                                    | Text; draft notice fallback is `#44403c`                                                           |
+| `--dgr-font-family`                | `system-ui, sans-serif`                                      | Grid and editor typography                                                                         |
+| `--dgr-font-size`                  | `13px`                                                       | Grid and editor type size                                                                          |
+| `--dgr-cell-padding-inline`        | `10px`                                                       | Cell/header/pending horizontal padding                                                             |
+| `--dgr-border-color`               | `#e7e5e4`                                                    | Every grid line and the outer frame, except frozen dividers; discard button; pending spinner track |
+| `--dgr-header-background`          | `#f5f5f4`                                                    | Headers and discard button                                                                         |
+| `--dgr-header-font-weight`         | `600`                                                        | Column header weight                                                                               |
+| `--dgr-frozen-divider-color`       | `#d6d3d1`                                                    | Frozen dividers, draft notice border                                                               |
+| `--dgr-selection-background`       | `rgb(37 99 235 / 12%)`                                       | Range tint (every range cell except the active one)                                                |
+| `--dgr-selection-border-color`     | `#2563eb`                                                    | Outline around the whole range                                                                     |
+| `--dgr-focus-color`                | `#2563eb`                                                    | Single-cell outline, editor border, Save button                                                    |
+| `--dgr-resize-indicator-color`     | `#2563eb`                                                    | Resize guide                                                                                       |
+| `--dgr-reorder-indicator-color`    | `#2563eb`                                                    | Column drop guide                                                                                  |
+| `--dgr-skeleton-background`        | `--dgr-background`, then `#fff`                              | Opaque skeleton backing                                                                            |
+| `--dgr-skeleton-bar-color`         | `#f5f5f4`                                                    | Masked skeleton bars                                                                               |
+| `--dgr-pending-color`              | Text `#78716c`; spinner arc `#2563eb`                        | Saving value and activity                                                                          |
+| `--dgr-error-color`                | `#dc2626`; error-footer divider `#fecaca`                    | Editor/commit error border and text                                                                |
+| `--dgr-error-background`           | Commit flash `rgb(220 38 38 / 10%)`; editor footer `#fef2f2` | Error fill                                                                                         |
+| `--dgr-editor-background`          | `--dgr-background`, then `#fff`                              | Portal panel and native options                                                                    |
+| `--dgr-editor-radius`              | Built-in editors 2px; custom editors 4px                     | Panel corners                                                                                      |
+| `--dgr-editor-shadow`              | `0 2px 12px rgb(0 0 0 / 12%)`                                | Panel shadow                                                                                       |
+| `--dgr-editor-padding`             | Aligned to the cell's text; select keeps 18px for its arrow  | Built-in editor content padding                                                                    |
+| `--dgr-loading-overlay-background` | `rgb(255 255 255 / 65%)`                                     | Retained-result refresh overlay                                                                    |
+| `--dgr-loading-indicator-color`    | `#57534e`                                                    | Default refresh spinner                                                                            |
+| `--dgr-empty-color`                | `#78716c`                                                    | Empty-result content                                                                               |
 
 ## Parts and states
 
@@ -133,8 +131,7 @@ can't blank them. A rule with a single class such as `.dgr-editor-save` loses to
 them with a selector of equal or higher specificity, such as `.dgr-editor-actions > .dgr-editor-save`.
 
 When the frame is larger than the columns, the grid draws a closing line right of the last column
-and under the last row. These lines follow `--dgr-cell-border-color` (and
-`--dgr-header-border-color` beside the header). They are `box-shadow`s: the line under the last row
+and under the last row. These lines follow `--dgr-border-color`. They are `box-shadow`s: the line under the last row
 is drawn by every `.dgr-body`, and the line on the right by the `.dgr-header-row` and `.dgr-body` of
 `.dgr-zone[data-closing-wall]`. If you restyle cell borders by class instead of with the tokens,
 restyle or remove these lines with `box-shadow` on the same elements.

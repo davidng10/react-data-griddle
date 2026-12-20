@@ -5,7 +5,6 @@ import { countColor, inkBounds } from "./pixels";
 import type { Locator } from "@playwright/test";
 
 const MAGENTA: [number, number, number] = [255, 0, 255];
-const CYAN: [number, number, number] = [0, 255, 255];
 
 test.use({ viewport: { width: 1100, height: 700 } });
 
@@ -188,7 +187,7 @@ test("the last column and last row are closed without growing the scroll area", 
     await countColor(
       page,
       { x: lastHeader.right, y: lastHeader.top + 6, width: 1, height: 20 },
-      CYAN
+      MAGENTA
     )
   ).toBe(20);
 

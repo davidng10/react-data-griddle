@@ -61,6 +61,9 @@ choice in the URL. `?layout=` is `full`, `flex`, `fixed`, `resizable`, or `unsiz
 `unsized` preset shows what happens when the grid's parent has no height: the grid grows
 to fit every row, so nothing is virtualized. Keep the row count low there.
 
+The **Dark** checkbox applies the docs site's dark grid theme, from `apps/docs/app/grid-dark.css`. It
+also stays in the URL, as `?theme=dark`. In light mode the grid uses only its own defaults.
+
 Most edits to `packages/data-griddle/src/` apply in place and keep scroll and selection.
 An edit in `core/store/` reloads the page, because a mounted grid keeps the stores it
 started with. To reset the grid by hand, select **Remount**. In
