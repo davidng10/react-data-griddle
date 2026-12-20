@@ -172,7 +172,7 @@ describe("touch editing", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "Edited" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onCellCommit).toHaveBeenCalledTimes(1);
     expect(onCellCommit.mock.calls[0][0]).toMatchObject({
       rowId: 0,
@@ -188,7 +188,7 @@ describe("touch editing", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "Discard" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     tap(grid);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(onCellCommit).not.toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe("touch editing", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "Pending" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     tap(grid);
     tap(grid);
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -215,7 +215,7 @@ describe("touch editing", () => {
       const { grid } = setup({
         columns: [{ ...columns[0], frozen }, columns[1]],
       });
-      const x = frozen === "left" ? 40 : 950;
+      const x = frozen === "left" ? 40 : 150;
       tap(grid, x);
       tap(grid, x);
       expect(screen.getByRole("textbox", { name: "A, row 1" })).toHaveFocus();

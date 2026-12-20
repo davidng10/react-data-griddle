@@ -95,6 +95,8 @@ function DataGridInner<T>(
     loading = false,
     loadingIndicator,
     loadingLabel = "Loading data",
+    editorSaveLabel = "Save",
+    editorCancelLabel = "Cancel",
     emptyContent = "No rows",
     columns,
     getRowId,
@@ -693,6 +695,7 @@ function DataGridInner<T>(
 
           <GridZone
             zone="center"
+            drawsClosingRightWall={rightPlaced.length === 0}
             placedCols={centerPlaced}
             total={center.total}
             {...zoneProps}
@@ -701,6 +704,7 @@ function DataGridInner<T>(
           {rightPlaced.length > 0 && (
             <GridZone
               zone="right"
+              drawsClosingRightWall
               placedCols={rightPlaced}
               total={right.total}
               {...zoneProps}
@@ -735,12 +739,15 @@ function DataGridInner<T>(
         gutterW={gutterW}
         leftBand={leftBand}
         rightTotal={right.total}
+        contentWidth={totalWidth}
         rowHeight={rowHeight}
         setDraft={setDraft}
         commit={commitCell}
         commitImplicit={commitImplicit}
         cancel={cancelEdit}
         commitAndMove={commitAndMove}
+        saveLabel={editorSaveLabel}
+        cancelLabel={editorCancelLabel}
       />
     </div>
   );

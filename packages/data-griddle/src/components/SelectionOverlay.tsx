@@ -1,6 +1,11 @@
-import { memo, useSyncExternalStore } from "react";
+import { Fragment, memo, useSyncExternalStore } from "react";
 
-import { cellToZoneRect, rangeToZoneRects } from "../core/selection/geometry";
+import {
+  cellToZoneRect,
+  rangeFillRects,
+  rangeToZoneRects,
+  toWallRect,
+} from "../core/selection/geometry";
 
 import type { GridGeometry, Zone } from "../core/selection/geometry";
 import type { EditStore } from "../core/store/edit-store";
@@ -28,20 +33,31 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
     editStore.getSnapshot
   );
 
-  const rangeRects = selection.range
-    ? rangeToZoneRects(selection.range, geom).filter((r) => r.zone === zone)
+  const range = selection.range;
+  const spansMultipleCells =
+    range != null &&
+    (range.anchor.rowIndex !== range.focus.rowIndex ||
+      range.anchor.columnId !== range.focus.columnId);
+  const rangeRects = spansMultipleCells
+    ? rangeToZoneRects(range, geom)
+        .filter((r) => r.zone === zone)
+        .map((r) => toWallRect(r, geom))
     : [];
+  const fc = selection.focusedCell;
+  const activeRect = fc ? cellToZoneRect(fc, geom) : null;
+  const active =
+    activeRect && activeRect.zone === zone
+      ? toWallRect(activeRect, geom)
+      : null;
   // While a cell is being edited, the editor IS the focus indicator — suppress the focus outline so
   // it doesn't peek out behind a custom editor's rounded corners / transparent edges.
-  const fc = selection.focusedCell;
   const editingCell = edit.status === "idle" ? null : edit.cell;
   const isEditingFocused =
     fc != null &&
     editingCell != null &&
     editingCell.rowIndex === fc.rowIndex &&
     editingCell.columnId === fc.columnId;
-  const focusRect = fc && !isEditingFocused ? cellToZoneRect(fc, geom) : null;
-  const focus = focusRect && focusRect.zone === zone ? focusRect : null;
+  const focus = isEditingFocused ? null : active;
 
   if (rangeRects.length === 0 && !focus) return null;
 
@@ -50,19 +66,32 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
   return (
     <div className="dgr-overlay">
       {rangeRects.map((r, i) => (
-        <div
-          className="dgr-selection-range"
-          key={i}
-          style={{
-            width: r.width,
-            height: r.height,
-            transform: `translate(${r.x}px, ${r.y}px)`,
-          }}
-        />
+        <Fragment key={i}>
+          {rangeFillRects(r, active).map((f, j) => (
+            <div
+              className="dgr-selection-fill"
+              key={j}
+              style={{
+                width: f.width,
+                height: f.height,
+                transform: `translate(${f.x}px, ${f.y}px)`,
+              }}
+            />
+          ))}
+          <div
+            className="dgr-selection-range"
+            style={{
+              width: r.width,
+              height: r.height,
+              transform: `translate(${r.x}px, ${r.y}px)`,
+            }}
+          />
+        </Fragment>
       ))}
       {focus && (
         <div
           className="dgr-focus-ring"
+          data-in-range={spansMultipleCells ? "" : undefined}
           style={{
             width: focus.width,
             height: focus.height,

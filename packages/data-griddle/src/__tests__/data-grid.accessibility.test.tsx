@@ -117,7 +117,7 @@ describe("grid accessibility", () => {
     fireEvent.keyDown(input, { key: "Enter", isComposing: true });
     expect(onCellCommit).not.toHaveBeenCalled();
     expect(input).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(grid).toHaveFocus();
   });
   it("delegates asynchronous failure feedback to the application", async () => {
@@ -233,7 +233,7 @@ describe("interruption and focus regressions", () => {
     focus(grid);
     fireEvent.keyDown(grid, { key: "Enter" });
     const input = screen.getByRole("textbox");
-    const save = screen.getByRole("button", { name: "Save edit" });
+    const save = screen.getByRole("button", { name: "Save" });
     fireEvent.change(input, { target: { value: "Changed" } });
     act(() => save.focus());
     expect(input).toBeInTheDocument();

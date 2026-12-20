@@ -74,6 +74,18 @@ Converting a viewport point to a zone-local x adds `scrollLeft` in the center zo
 don't add it because they don't scroll horizontally. Vertical hit testing subtracts the sticky
 header height, then adds `scrollTop`.
 
+The right frozen zone is laid out after the centre zone and only sticks to the frame's edge once
+the content overflows. Its viewport start is therefore `min(viewport width, content width) − right
+total`, not `viewport width − right total`. `rightBandStart` in the pure geometry module is the only
+place that formula lives; hit testing, editor placement and `cellViewportRect` all call it. The
+exception is edge auto-scroll: `useColumnDrag` and `useDragSelect` still pass `right.total` as the
+right inset. That only matters once the content overflows, and there both formulas agree.
+
+Scrolling a cell into view (`scrollOffsetsForCell`) brings its whole wall rectangle, not just its
+box, clear of the pinned chrome. Afterwards the wall rectangle clears the scrollport's bottom and
+right edges by 1px, a right frozen band by 2px, a left frozen band or the gutter divider by 1px,
+and the sticky header by 0.
+
 Keep these conversions in `useGridGeometryHelpers.ts` or the pure geometry module. Copies of this
 math inside gesture code tend to get the frozen-zone boundaries wrong.
 
@@ -115,6 +127,14 @@ guide while dragging and commits the width once on release.
 The active editor renders in a portal under `document.body`, so virtualization can't unmount it
 and the scroll container can't clip it. The portal doesn't move with the grid, so `EditorPortal`
 repositions its host directly in the DOM on scroll and resize.
+
+Built-in editors are framed on the cell's wall rectangle. Their Cancel / Save tab is an absolutely
+positioned child of the host, so the host's `contains` checks (outside click, blur, focus
+restoration) still cover it. `placeEditorTab` puts it below the frame, then above, then below with
+the frame moved up, and clamps it to the visual viewport. The frame's height is capped first so the
+tab always fits beside it. The stylesheet shows the tab, with 40px buttons, only when
+`(any-pointer: coarse)` matches; elsewhere it is `display: none`, and `place()` then treats it as
+absent: no tab height or gap is reserved and the frame may use the whole viewport height.
 
 A commit runs these steps:
 
@@ -159,10 +179,26 @@ where possible so they have zero specificity. Inline styles hold calculated posi
 the shared hit-area widths, the generated mask geometry, and runtime state. The root also sets
 `position`, `isolation`, and `box-sizing` inline, after consumer styles, because the layout breaks
 without them. Cells and headers set `box-sizing` explicitly so their measurements hold without a
-global reset. Frozen dividers are shadows, so they take up no width. Skeletons repeat three
-alpha-mask tiles over a background color set in CSS, so the DOM size is the same for any row count.
+global reset. Frozen dividers are shadows, so they take up no width. The closing walls right of the
+last column and under the last row are shadows too, on the bodies and on the header row of the zone
+marked `data-closing-wall`, so they never change the scroll size and are clipped when the content
+fills or overflows the frame. Skeletons repeat three alpha-mask tiles over a background color set
+in CSS, so the DOM size is the same for any row count.
 The tiles are SVG data URLs, and those can't read page CSS variables, which is why the color lives
 in the backing instead.
+
+Grid lines are each cell's left and top border, so a cell's far walls lie 1px outside its box. The
+outline, range and error flash are drawn on the wall rectangle (`toWallRect`): the box grown 1px
+right and down, clamped to the zone's paintable area, so inner walls are painted on and zone edges
+are sat inside. The pending value keeps the cell's own box and is drawn under the outline; the error
+flash is drawn over it.
+
+A range of two or more cells is drawn spreadsheet style, per zone: `.dgr-selection-fill` elements
+carry the tint and cover the range's wall rectangle except the active cell's interior (the pieces
+come from `rangeFillRects`, so no clip-path is needed), then one `.dgr-selection-range` outline is
+drawn over them. The active cell's `.dgr-focus-ring` stays in the DOM with `data-in-range` and draws
+nothing by default; the forced-colours rules draw it again, because the tint all but disappears
+there. A one-cell range is drawn like a single selected cell.
 
 `GridZone` builds one cell context and accessor result and passes it to both the class callback and
 the renderer. Memoized cell components only receive the resolved class string. Selection and focus

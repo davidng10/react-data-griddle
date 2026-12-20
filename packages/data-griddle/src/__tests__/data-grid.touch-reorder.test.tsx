@@ -419,8 +419,8 @@ describe("touch column reordering", () => {
             ? [...frozenColumns, center]
             : [center, ...frozenColumns],
       });
-      const start = frozen === "left" ? 40 : 740;
-      const end = frozen === "left" ? 600 : 990;
+      const start = frozen === "left" ? 40 : 140;
+      const end = frozen === "left" ? 600 : 390;
       hold(grid, start);
       move(grid, end);
       pointer(grid, "pointerUp", end);

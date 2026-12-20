@@ -34,6 +34,7 @@ export type PlacedCol<T> = {
 export function GridZone<T>(props: {
   gridId: string;
   zone: Zone;
+  drawsClosingRightWall?: boolean;
   placedCols: PlacedCol<T>[];
   /** Zone width → flex basis. */
   total: number;
@@ -56,6 +57,7 @@ export function GridZone<T>(props: {
 }): ReactNode {
   const {
     zone,
+    drawsClosingRightWall,
     placedCols,
     total,
     gutterW,
@@ -82,6 +84,7 @@ export function GridZone<T>(props: {
     <div
       className="dgr-zone"
       data-zone={zone}
+      data-closing-wall={drawsClosingRightWall ? "" : undefined}
       style={{
         flex: `0 0 ${total}px`,
         left: zone === "left" ? gutterW : undefined,
@@ -156,6 +159,13 @@ export function GridZone<T>(props: {
             />
           ));
         })}
+        <PendingOverlay
+          layer="pending"
+          zone={zone}
+          pendingStore={pendingStore}
+          geom={geom}
+          rowIndexById={rowIndexById}
+        />
         <SelectionOverlay
           zone={zone}
           store={store}
@@ -163,6 +173,7 @@ export function GridZone<T>(props: {
           geom={geom}
         />
         <PendingOverlay
+          layer="error"
           zone={zone}
           pendingStore={pendingStore}
           geom={geom}

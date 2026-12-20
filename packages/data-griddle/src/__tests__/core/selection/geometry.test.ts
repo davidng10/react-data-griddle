@@ -5,9 +5,13 @@ import {
   cellViewportRect,
   dragBounds,
   dropIndexAtX,
+  rangeFillRects,
   rangeToZoneRects,
   reorderWithinZone,
+  rightBandStart,
+  scrollOffsetsForCell,
   stepCoord,
+  toWallRect,
 } from "../../../core/selection/geometry";
 
 import type {
@@ -15,6 +19,7 @@ import type {
   GridGeometry,
   ViewportInfo,
   Zone,
+  ZoneRect,
 } from "../../../core/selection/geometry";
 
 // A fixture grid: 1 frozen-left col, 3 center cols, 1 frozen-right col.
@@ -32,6 +37,11 @@ const geom: GridGeometry = {
   rowHeight: 32,
   columnOrder: ["L0", "C0", "C1", "C2", "R0"],
   placement: (id) => COLS[id],
+  paintableX: {
+    left: { min: 0, max: 80 },
+    center: { min: 1, max: 299 },
+    right: { min: 0, max: 60 },
+  },
 };
 
 describe("stepCoord", () => {
@@ -242,6 +252,7 @@ describe("cellViewportRect", () => {
     gutterW: 40,
     leftBand: 120,
     rightTotal: 60,
+    contentWidth: 900,
   };
 
   it("places a center cell after the left band and subtracts scrollLeft", () => {
@@ -260,6 +271,16 @@ describe("cellViewportRect", () => {
         scrollLeft: 50,
       })!.x
     ).toBe(170);
+  });
+
+  it("places a frozen-right cell after the centre zone when content is narrower", () => {
+    const narrow = { ...baseView, contentWidth: 480 };
+    expect(
+      cellViewportRect({ rowIndex: 0, columnId: "R0" }, geom, narrow)
+    ).toMatchObject({ x: 420 });
+    expect(
+      cellViewportRect({ rowIndex: 0, columnId: "C2" }, geom, narrow)
+    ).toMatchObject({ x: 320, visible: true });
   });
 
   it("pins frozen zones — scrollLeft does not move them", () => {
@@ -470,5 +491,205 @@ describe("reorderWithinZone", () => {
 
   it("returns the same ref for an unknown source id", () => {
     expect(reorderWithinZone(ORDER, "ZZ", 0, zoneOf)).toBe(ORDER);
+  });
+});
+
+describe("toWallRect", () => {
+  const wall = (columnId: string, rowIndex: number, g = geom) =>
+    toWallRect(cellToZoneRect({ rowIndex, columnId }, g)!, g);
+
+  it("takes in the right and bottom walls of an inner cell", () => {
+    expect(wall("C1", 2)).toEqual({
+      zone: "center",
+      x: 100,
+      y: 64,
+      width: 101,
+      height: 33,
+    });
+  });
+  it("starts inside the frozen divider on the first centre column", () => {
+    expect(wall("C0", 0)).toMatchObject({ x: 1, width: 100 });
+  });
+  it("stops inside the right zone's divider on the last centre column", () => {
+    expect(wall("C2", 0)).toMatchObject({ x: 200, width: 99 });
+  });
+  it("stays inside a frozen zone", () => {
+    expect(wall("L0", 0)).toMatchObject({ x: 0, width: 80 });
+    expect(wall("R0", 0)).toMatchObject({ x: 0, width: 60 });
+  });
+  it("stays inside the last row", () => {
+    expect(wall("C1", 9)).toMatchObject({ y: 288, height: 32 });
+  });
+  it("applies the same rule to a range rect", () => {
+    const [rect] = rangeToZoneRects(
+      {
+        anchor: { rowIndex: 0, columnId: "C0" },
+        focus: { rowIndex: 9, columnId: "C2" },
+      },
+      geom
+    );
+    expect(toWallRect(rect, geom)).toEqual({
+      zone: "center",
+      x: 1,
+      y: 0,
+      width: 298,
+      height: 320,
+    });
+  });
+  it("uses the full centre zone when nothing is frozen beside it", () => {
+    const open = {
+      ...geom,
+      paintableX: { ...geom.paintableX, center: { min: 0, max: 300 } },
+    };
+    expect(wall("C0", 0, open)).toMatchObject({ x: 0, width: 101 });
+    expect(wall("C2", 0, open)).toMatchObject({ x: 200, width: 100 });
+  });
+  it("never returns a negative size", () => {
+    const empty = {
+      ...geom,
+      rowCount: 0,
+      paintableX: { ...geom.paintableX, center: { min: 1, max: 0 } },
+    };
+    expect(
+      toWallRect({ zone: "center", x: 0, y: 0, width: 0, height: 0 }, empty)
+    ).toMatchObject({
+      width: 0,
+      height: 0,
+    });
+  });
+});
+
+describe("rangeFillRects", () => {
+  const r = (
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): ZoneRect => ({
+    zone: "center",
+    x,
+    y,
+    width,
+    height,
+  });
+  const area = (rects: ZoneRect[]) =>
+    rects.reduce((sum, q) => sum + q.width * q.height, 0);
+  const overlaps = (a: ZoneRect, b: ZoneRect) =>
+    a.x < b.x + b.width &&
+    b.x < a.x + a.width &&
+    a.y < b.y + b.height &&
+    b.y < a.y + a.height;
+  const inside = (q: ZoneRect, outer: ZoneRect) =>
+    q.x >= outer.x &&
+    q.y >= outer.y &&
+    q.x + q.width <= outer.x + outer.width &&
+    q.y + q.height <= outer.y + outer.height;
+  const range = r(0, 0, 301, 97);
+
+  it("cuts the interior of a middle active cell out of the tint", () => {
+    const active = r(100, 32, 101, 33);
+    const hole = r(101, 33, 99, 31);
+    const fills = rangeFillRects(range, active);
+    expect(fills).toHaveLength(4);
+    for (const f of fills) {
+      expect(overlaps(f, hole)).toBe(false);
+      expect(inside(f, range)).toBe(true);
+      expect(f.zone).toBe("center");
+    }
+    for (let i = 0; i < fills.length; i++)
+      for (let j = i + 1; j < fills.length; j++)
+        expect(overlaps(fills[i], fills[j])).toBe(false);
+    expect(area(fills)).toBe(301 * 97 - 99 * 31);
+  });
+
+  it("keeps the strips under the range edge when the active cell is in a corner", () => {
+    const fills = rangeFillRects(range, r(200, 64, 101, 33));
+    const hole = r(201, 65, 99, 31);
+    for (const f of fills) expect(overlaps(f, hole)).toBe(false);
+    expect(area(fills)).toBe(301 * 97 - 99 * 31);
+    expect(fills.every((f) => f.width > 0 && f.height > 0)).toBe(true);
+  });
+
+  it("tints the whole range when the active cell is in another zone", () => {
+    expect(rangeFillRects(range, null)).toEqual([range]);
+  });
+
+  it("tints the whole range when the hole misses it", () => {
+    expect(rangeFillRects(range, r(400, 200, 101, 33))).toEqual([range]);
+  });
+
+  it("returns no empty or negative pieces for a one-row range", () => {
+    const row = r(0, 0, 301, 33);
+    const fills = rangeFillRects(row, r(0, 0, 101, 33));
+    expect(fills.every((f) => f.width > 0 && f.height > 0)).toBe(true);
+    expect(area(fills)).toBe(301 * 33 - 99 * 31);
+    for (const f of fills) expect(overlaps(f, r(1, 1, 99, 31))).toBe(false);
+  });
+});
+
+describe("rightBandStart", () => {
+  it("is the frame edge minus the band once content overflows", () => {
+    expect(rightBandStart(500, 900, 60)).toBe(440);
+  });
+  it("follows the content when it is narrower than the frame", () => {
+    expect(rightBandStart(500, 480, 60)).toBe(420);
+  });
+});
+
+describe("scrollOffsetsForCell", () => {
+  const view: ViewportInfo = {
+    scrollLeft: 0,
+    scrollTop: 0,
+    clientWidth: 300,
+    clientHeight: 160,
+    gutterW: 40,
+    leftBand: 120,
+    rightTotal: 60,
+    contentWidth: 480,
+  };
+  const at = (
+    columnId: string,
+    rowIndex: number,
+    v: Partial<ViewportInfo> = {}
+  ) => scrollOffsetsForCell({ rowIndex, columnId }, geom, { ...view, ...v });
+
+  it("clears the right band by the wall plus the divider", () => {
+    expect(at("C1", 0).scrollLeft).toBe(82);
+  });
+  it("clears the left divider by one pixel", () => {
+    expect(at("C1", 0, { scrollLeft: 150 }).scrollLeft).toBe(99);
+  });
+  it("never scrolls past either end", () => {
+    expect(at("C2", 0).scrollLeft).toBe(180);
+    expect(at("C0", 0, { scrollLeft: 50 }).scrollLeft).toBe(0);
+    expect(at("C0", 9).scrollTop).toBe(192);
+  });
+  it("leaves frozen and unknown columns alone horizontally", () => {
+    expect(at("L0", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
+    expect(at("R0", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
+    expect(at("ZZ", 0, { scrollLeft: 50 }).scrollLeft).toBe(50);
+  });
+  it("clears the bottom edge by the wall", () => {
+    expect(at("C0", 5).scrollTop).toBe(65);
+  });
+  it("aligns with the sticky header with no extra clearance", () => {
+    expect(at("C0", 2, { scrollTop: 100 }).scrollTop).toBe(64);
+  });
+  it("needs one pixel at the right edge and none at the left when nothing is frozen", () => {
+    const bare = {
+      gutterW: 0,
+      leftBand: 0,
+      rightTotal: 0,
+      clientWidth: 150,
+      contentWidth: 300,
+    };
+    expect(at("C1", 0, bare).scrollLeft).toBe(51);
+    expect(at("C1", 0, { ...bare, scrollLeft: 150 }).scrollLeft).toBe(100);
+  });
+  it("does not move a cell that is already clear", () => {
+    expect(at("C0", 1, { scrollLeft: 0, scrollTop: 0 })).toEqual({
+      scrollLeft: 0,
+      scrollTop: 0,
+    });
   });
 });

@@ -6,9 +6,22 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 
 afterEach(() => cleanup());
+
+// grid.css loads here, but jsdom skips its `@media (any-pointer: coarse)` rules, so the built-in
+// editor's Cancel / Save tab would stay `display: none`.
+let touchTabStyle: HTMLStyleElement | null = null;
+beforeEach(() => {
+  touchTabStyle = document.createElement("style");
+  touchTabStyle.textContent = ".dgr-editor-actions { display: flex; }";
+  document.head.append(touchTabStyle);
+});
+afterEach(() => {
+  touchTabStyle?.remove();
+  touchTabStyle = null;
+});
 
 type Globalish = Record<string, unknown>;
 

@@ -177,9 +177,10 @@ it("remeasures the built-in editor after initial and live portal typography chan
   const measured = vi
     .spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get")
     .mockImplementation(function (this: HTMLTextAreaElement) {
-      return this.parentElement?.style.fontSize === "17px"
+      const host = this.closest<HTMLElement>(".dgr-editor-host");
+      return host?.style.fontSize === "17px"
         ? 80
-        : this.style.minWidth === "240px"
+        : host?.style.width === "240px"
           ? 48
           : 32;
     });

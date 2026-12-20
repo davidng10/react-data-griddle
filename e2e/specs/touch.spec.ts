@@ -45,7 +45,7 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
   const range = grid.locator(".dgr-selection-range");
 
   await touch("touchStart", x, y);
-  await expect(range).toHaveCount(1); // 500 ms hold timer must activate without movement.
+  await expect(grid.locator(".dgr-focus-ring")).toHaveCount(1);
   for (let step = 1; step <= 5; step++) {
     await touch("touchMove", x, y + 20 * step);
   }
@@ -74,7 +74,7 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
   await page.reload();
   await grid.getByRole("gridcell").first().waitFor();
   await touch("touchStart", x, y);
-  await expect(range).toHaveCount(1);
+  await expect(grid.locator(".dgr-focus-ring")).toHaveCount(1);
   await touch("touchMove", x, box.y + box.height - 3);
   await expect.poll(scrollTop).toBeGreaterThan(1200);
   await touch("touchMove", x, y + 100);
@@ -279,7 +279,14 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
   );
   await editor.fill("Ada Touch");
   await page.screenshot({ path: testInfo.outputPath("touch-editor.png") });
-  await page.getByRole("button", { name: "Save edit" }).tap();
+  const saveBox = (await page
+    .getByRole("button", { name: "Save" })
+    .boundingBox())!;
+  assert(
+    saveBox.height === 40 && saveBox.width >= 40,
+    "coarse-pointer editor buttons are 40px targets"
+  );
+  await page.getByRole("button", { name: "Save" }).tap();
   await expect(editor).toHaveCount(0);
   await expect(
     grid.getByRole("gridcell", { name: "Ada Touch", exact: true })
@@ -289,7 +296,7 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
   await tap();
   await expect(editor).toBeFocused();
   await editor.fill("Discard this");
-  await page.getByRole("button", { name: "Cancel edit" }).tap();
+  await page.getByRole("button", { name: "Cancel" }).tap();
   await expect(editor).toHaveCount(0);
   await expect(
     grid.getByRole("gridcell", { name: "Ada Touch", exact: true })
@@ -310,7 +317,7 @@ test("touch range, native scrolling, edge-scroll cancellation, column resizing/r
     await tap();
     await expect(editor).toBeFocused();
     assert.equal(await page.evaluate(() => window.visualViewport!.scale), zoom);
-    await page.getByRole("button", { name: "Cancel edit" }).tap();
+    await page.getByRole("button", { name: "Cancel" }).tap();
     await expect(editor).toHaveCount(0);
   }
   assert.deepEqual(await page.evaluate(() => window.cellTouchEnds), [

@@ -422,8 +422,9 @@ it.each([13, 17])(
     const measured = vi
       .spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get")
       .mockImplementation(function (this: HTMLTextAreaElement) {
-        if (this.parentElement?.style.display === "none") return 0;
-        return this.parentElement?.style.fontSize === "17px" ? 80 : 64;
+        const host = this.closest<HTMLElement>(".dgr-editor-host");
+        if (host?.style.display === "none") return 0;
+        return host?.style.fontSize === "17px" ? 80 : 64;
       });
     try {
       const { scroller, update } = setup({ style: { fontSize: 13 } });

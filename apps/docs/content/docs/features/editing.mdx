@@ -92,6 +92,14 @@ built-in editors behave for keyboard, screen reader, and touch users.
   ]}
 />
 
-<ApiTable file="grid.ts" name="DataGridProps" pick={["onCellCommit"]} />
+On touch devices (where `(any-pointer: coarse)` matches) the built-in editors show 40px Cancel and
+Save buttons; `editorCancelLabel` and `editorSaveLabel` set their text. Elsewhere the buttons are
+hidden: Enter and Tab save, Escape cancels, and pressing outside the editor saves a valid draft.
+
+<ApiTable
+  file="grid.ts"
+  name="DataGridProps"
+  pick={["onCellCommit", "editorSaveLabel", "editorCancelLabel"]}
+/>
 
 The full editor context is in [`CellEditContext`](../api/column.mdx#celleditcontext).

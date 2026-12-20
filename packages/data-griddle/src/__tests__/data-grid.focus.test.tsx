@@ -160,7 +160,7 @@ describe("imperative focus", () => {
       selectedRows: new Set([2]),
     });
     expect(scroller).toHaveFocus();
-    expect(scroller.scrollTop).toBe(2344);
+    expect(scroller.scrollTop).toBe(2345);
     expect(scroller.scrollLeft).toBeGreaterThan(0);
     expect(renderCell).toHaveBeenCalledTimes(renders);
   });
@@ -172,7 +172,7 @@ describe("imperative focus", () => {
       scroller.scrollLeft = 300;
       expect(focus(90, columnId)).toEqual({ ok: true });
       expect(scroller.scrollLeft).toBe(300);
-      expect(scroller.scrollTop).toBe(2344);
+      expect(scroller.scrollTop).toBe(2345);
     }
   );
 

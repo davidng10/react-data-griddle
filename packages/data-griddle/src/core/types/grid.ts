@@ -56,6 +56,16 @@ export interface DataGridProps<T> {
    */
   loadingLabel?: string;
   /**
+   * Text of the built-in editor's save button
+   * @defaultValue "Save"
+   */
+  editorSaveLabel?: string;
+  /**
+   * Text of the built-in editor's cancel button
+   * @defaultValue "Cancel"
+   */
+  editorCancelLabel?: string;
+  /**
    * Content shown when `rows` is empty. `null` hides it
    * @defaultValue "No rows"
    */

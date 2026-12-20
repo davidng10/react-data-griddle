@@ -65,6 +65,7 @@
 .dgr-cell,
 .dgr-header-cell,
 .dgr-gutter-cell,
+.dgr-selection-fill,
 .dgr-selection-range,
 .dgr-focus-ring,
 .dgr-pending-cell,
@@ -166,6 +167,9 @@
 .dgr-editor-error {
   box-sizing: border-box;
 }
+.dgr-editor-error {
+  overflow-wrap: anywhere;
+}
 textarea.dgr-editor-input {
   display: block;
   resize: none;
@@ -223,14 +227,18 @@ textarea.dgr-editor-input {
   margin: 0;
   accent-color: var(--dgr-focus-color, #2563eb);
 }
-:where(.dgr-selection-range) {
+:where(.dgr-selection-fill) {
   background: var(--dgr-selection-background, rgb(37 99 235 / 12%));
+}
+:where(.dgr-selection-range) {
   border: 1px solid var(--dgr-selection-border-color, #2563eb);
 }
 :where(.dgr-focus-ring) {
-  /* Leave one pixel for frozen dividers that extend into the adjacent cell. */
   outline: 1px solid var(--dgr-focus-color, #2563eb);
-  outline-offset: -2px;
+  outline-offset: -1px;
+}
+:where(.dgr-focus-ring[data-in-range]) {
+  outline: none;
 }
 :where(.dgr-resize-indicator) {
   background: var(--dgr-resize-indicator-color, #2563eb);
@@ -265,6 +273,9 @@ textarea.dgr-editor-input {
   border-radius: var(--dgr-editor-radius, 4px);
   box-shadow: var(--dgr-editor-shadow, 0 2px 12px rgb(0 0 0 / 12%));
 }
+:where(.dgr-editor-host[data-default-editor]) {
+  border-radius: var(--dgr-editor-radius, 2px);
+}
 :where(.dgr-editor-host[data-invalid]) {
   border-color: var(--dgr-error-color, #dc2626);
 }
@@ -273,24 +284,54 @@ textarea.dgr-editor-input {
   margin: 0;
   border: 0;
   outline: none;
-  padding: var(--dgr-editor-padding, 5px 9px);
   font: inherit;
-  line-height: 1.4;
+  --dgr-editor-inset: max(
+    1px,
+    calc((var(--dgr-editor-row-height, 32px) - 1.4em) / 2)
+  );
+  line-height: calc(
+    var(--dgr-editor-row-height, 32px) - 2 * var(--dgr-editor-inset)
+  );
   background: transparent;
   color: inherit;
   border-radius: 0;
 }
+/* Whole-pixel insets leave a line as odd or even as the row's, so the browser rounds the text to
+   the same pixel as the cell's whatever the font. */
+@supports (width: round(1px, 1px)) {
+  .dgr-editor-input {
+    --dgr-editor-inset: max(
+      1px,
+      round((var(--dgr-editor-row-height, 32px) - 1.4em) / 2, 1px)
+    );
+  }
+}
+textarea.dgr-editor-input {
+  padding: var(
+    --dgr-editor-padding,
+    var(--dgr-editor-inset) var(--dgr-cell-padding-inline, 10px)
+      calc(var(--dgr-editor-inset) - 1px)
+  );
+}
+/* On the right, room for the arrow (12px) and a 6px gap inside the same inline padding. */
 select.dgr-editor-input {
-  padding: var(--dgr-editor-padding, 4px 6px);
+  padding: var(
+    --dgr-editor-padding,
+    var(--dgr-editor-inset) calc(var(--dgr-cell-padding-inline, 10px) + 18px)
+      calc(var(--dgr-editor-inset) - 1px) var(--dgr-cell-padding-inline, 10px)
+  );
+}
+:where(.dgr-editor-chevron) {
+  opacity: 0.6;
 }
 .dgr-editor-input option {
   color: var(--dgr-text-color, #1c1917);
   background: var(--dgr-editor-background, var(--dgr-background, #fff));
 }
 :where(.dgr-editor-error) {
-  padding: 4px 9px 6px;
+  padding: 4px var(--dgr-cell-padding-inline, 10px) 6px;
   border-top: 1px solid var(--dgr-error-color, #fecaca);
-  border-radius: 0 0 3px 3px;
+  border-radius: 0;
   font-size: 0.923em;
   line-height: 1.4;
   color: var(--dgr-error-color, #dc2626);
@@ -312,6 +353,19 @@ select.dgr-editor-input {
 }
 :where(.dgr-zone[data-zone="right"]) {
   box-shadow: -1px 0 0 0 var(--dgr-frozen-divider-color, #d6d3d1);
+}
+
+:where(.dgr-body) {
+  box-shadow: 0 1px 0 0 var(--dgr-cell-border-color, #f0efee);
+}
+:where(.dgr-zone[data-closing-wall] > .dgr-header-row) {
+  box-shadow: 1px 0 0 0 var(--dgr-header-border-color, #e7e5e4);
+}
+:where(.dgr-zone[data-closing-wall] > .dgr-body) {
+  box-shadow:
+    1px 0 0 0 var(--dgr-cell-border-color, #f0efee),
+    0 1px 0 0 var(--dgr-cell-border-color, #f0efee),
+    1px 1px 0 0 var(--dgr-cell-border-color, #f0efee);
 }
 
 /* Accessibility helpers have no geometry and do not duplicate cell content. */
@@ -336,20 +390,84 @@ select.dgr-editor-input {
 }
 .dgr-editor-actions button:focus-visible {
   outline: 2px solid var(--dgr-focus-color, #2563eb);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 .dgr-editor-host[data-default-editor] {
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dgr-editor-scroll {
+  min-height: 0;
   overflow: auto;
 }
-.dgr-editor-actions {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
+.dgr-editor-host[data-default-editor] .dgr-editor-input {
+  width: 100%;
 }
-.dgr-editor-actions button {
-  min-height: 44px;
-  min-width: 44px;
+select.dgr-editor-input {
+  display: block;
+  min-height: calc(var(--dgr-editor-row-height, 32px) - 1px);
+  appearance: none;
+}
+.dgr-editor-select {
+  position: relative;
+}
+.dgr-editor-chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--dgr-cell-padding-inline, 10px);
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  pointer-events: none;
+}
+.dgr-editor-actions {
+  position: absolute;
+  display: none;
+  width: max-content;
+}
+:where(.dgr-editor-actions) {
+  gap: 2px;
+  padding: 2px;
+  background: var(--dgr-editor-background, var(--dgr-background, #fff));
+  border: 1px solid var(--dgr-frozen-divider-color, #d6d3d1);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+/* Class selectors, not :where(): a host-page reset on `button` must not blank these. */
+.dgr-editor-actions > button {
+  box-sizing: border-box;
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
   font: inherit;
+  font-size: 0.923em;
+  white-space: nowrap;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.dgr-editor-actions > .dgr-editor-cancel:hover {
+  background: var(--dgr-header-background, #f5f5f4);
+}
+.dgr-editor-actions > .dgr-editor-save {
+  color: var(--dgr-editor-background, var(--dgr-background, #fff));
+  background: var(--dgr-focus-color, #2563eb);
+}
+@media (any-pointer: coarse) {
+  .dgr-editor-actions {
+    display: flex;
+  }
+  .dgr-editor-actions > button {
+    height: 40px;
+    min-width: 40px;
+    padding: 0 14px;
+    font-size: 1em;
+  }
 }
 @media (forced-colors: active) {
   .dgr-selection-range {
@@ -357,7 +475,7 @@ select.dgr-editor-input {
   }
   .dgr-focus-ring {
     outline: 2px solid Highlight;
-    outline-offset: -3px;
+    outline-offset: -2px;
   }
   .dgr-scroller:focus-visible:not([data-has-focused-cell]) {
     outline-color: Highlight;
@@ -366,18 +484,17 @@ select.dgr-editor-input {
   .dgr-error-cell {
     border: 2px solid CanvasText;
   }
+  .dgr-editor-actions > button {
+    border: 1px solid ButtonText;
+  }
+  .dgr-editor-chevron {
+    opacity: 1;
+  }
   .dgr-resize-indicator,
   .dgr-reorder-indicator {
     background: Highlight;
     forced-color-adjust: none;
   }
-}
-.dgr-editor-actions button {
-  color: inherit;
-  background: var(--dgr-background, #fff);
-  border: 1px solid var(--dgr-frozen-divider-color, #d6d3d1);
-  border-radius: 4px;
-  padding: 6px 10px;
 }
 .dgr-checkbox-target {
   display: flex;

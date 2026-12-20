@@ -10,13 +10,25 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { cellViewportRect } from "../core/selection/geometry";
+import {
+  cellToZoneRect,
+  cellViewportRect,
+  cellWallViewportRect,
+  rightBandStart,
+  toWallRect,
+} from "../core/selection/geometry";
 import { useEditorTheme } from "../hooks/useEditorTheme";
 import { inertAttribute } from "../internal/inert";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
-import { FloatingTextEditor, NativeSelectEditor } from "./FloatingTextEditor";
+import { FloatingTextEditor } from "./FloatingTextEditor";
+import { NativeSelectEditor } from "./NativeSelectEditor";
+import {
+  EDITOR_TAB_GAP,
+  maxFrameHeight,
+  placeEditorTab,
+} from "./editor-placement";
 
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import type {
   Direction,
   GridGeometry,
@@ -39,6 +51,7 @@ export interface EditorPortalProps<T> {
   gutterW: number;
   leftBand: number;
   rightTotal: number;
+  contentWidth: number;
   rowHeight: number;
   // Stable callbacks supplied by the shell (they read live props via refs).
   setDraft: (next: unknown) => void;
@@ -48,6 +61,14 @@ export interface EditorPortalProps<T> {
   commitImplicit: () => void;
   cancel: () => void;
   commitAndMove: (dir: Direction) => void;
+  saveLabel: string;
+  cancelLabel: string;
+}
+
+function ifDisplayed(element: HTMLElement | null): HTMLElement | null {
+  return element && getComputedStyle(element).display !== "none"
+    ? element
+    : null;
 }
 
 export function EditorPortal<T>(props: EditorPortalProps<T>) {
@@ -63,12 +84,15 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     gutterW,
     leftBand,
     rightTotal,
+    contentWidth,
     rowHeight,
     setDraft,
     commit,
     commitImplicit,
     cancel,
     commitAndMove,
+    saveLabel,
+    cancelLabel,
   } = props;
 
   const edit = useSyncExternalStore(
@@ -87,6 +111,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       ? null
       : { ...edit.cell, rowIndex: editRowIndex };
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const actionsRef = useRef<HTMLDivElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const attachHost = useCallback((element: HTMLDivElement | null) => {
     hostRef.current = element;
@@ -152,8 +177,11 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
         gutterW,
         leftBand,
         rightTotal,
+        contentWidth,
       };
-      const rect = cellViewportRect(target, geom, view);
+      const rect = host.hasAttribute("data-default-editor")
+        ? cellWallViewportRect(target, geom, view)
+        : cellViewportRect(target, geom, view);
       if (!rect) {
         host.style.visibility = "hidden"; // unknown column — shouldn't happen
         return;
@@ -178,27 +206,76 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
               view.leftBand,
               Math.max(
                 view.leftBand,
-                view.clientWidth - view.rightTotal - rect.width
+                rightBandStart(
+                  view.clientWidth,
+                  view.contentWidth,
+                  view.rightTotal
+                ) - rect.width
               )
             )
           : rect.x;
       host.style.visibility = "visible";
       const viewport = window.visualViewport;
-      const left = viewport?.offsetLeft ?? 0;
-      const top = viewport?.offsetTop ?? 0;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
       const availableWidth = viewport?.width ?? window.innerWidth;
       const availableHeight = viewport?.height ?? window.innerHeight;
+      const tab = ifDisplayed(actionsRef.current);
+      const tabRect = tab?.getBoundingClientRect();
+      const tabSize = {
+        width: tabRect?.width ?? 0,
+        height: tabRect?.height ?? 0,
+      };
+      const frameMaxHeight = tab
+        ? maxFrameHeight(tabSize.height, availableHeight)
+        : availableHeight;
       host.style.maxWidth = `${availableWidth}px`;
-      host.style.maxHeight = `${availableHeight}px`;
+      host.style.maxHeight = `${frameMaxHeight}px`;
       const hostWidth = Math.min(
         host.getBoundingClientRect().width || rect.width,
         availableWidth
       );
       const hostHeight = Math.min(
         host.getBoundingClientRect().height || rect.height,
-        availableHeight
+        frameMaxHeight
       );
-      host.style.transform = `translate(${clamp(origin.left + x, left, left + availableWidth - hostWidth)}px, ${clamp(origin.top + y, top, top + availableHeight - hostHeight)}px)`;
+      const left = clamp(
+        origin.left + x,
+        viewportLeft,
+        viewportLeft + availableWidth - hostWidth
+      );
+      const top = clamp(
+        origin.top + y,
+        viewportTop,
+        viewportTop + availableHeight - hostHeight
+      );
+      if (!tab) {
+        host.style.transform = `translate(${left}px, ${top}px)`;
+        return;
+      }
+      const { frameTop, tabLeft, placement } = placeEditorTab(
+        { left, top, width: hostWidth, height: hostHeight },
+        tabSize,
+        {
+          left: viewportLeft,
+          top: viewportTop,
+          width: availableWidth,
+          height: availableHeight,
+        }
+      );
+      host.style.transform = `translate(${left}px, ${frameTop}px)`;
+      tab.style.left = `${tabLeft - left - host.clientLeft}px`;
+      const hostStyle = getComputedStyle(host);
+      if (placement === "below") {
+        const border = parseFloat(hostStyle.borderBottomWidth) || 0;
+        tab.style.top = `calc(100% + ${EDITOR_TAB_GAP + border}px)`;
+        tab.style.bottom = "auto";
+      } else {
+        const border = parseFloat(hostStyle.borderTopWidth) || 0;
+        tab.style.bottom = `calc(100% + ${EDITOR_TAB_GAP + border}px)`;
+        tab.style.top = "auto";
+      }
+      tab.dataset.placement = placement;
     };
 
     place();
@@ -217,6 +294,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     window.visualViewport?.addEventListener("scroll", onScroll);
     const observer = new ResizeObserver(onScroll);
     if (hostRef.current) observer.observe(hostRef.current);
+    if (actionsRef.current) observer.observe(actionsRef.current);
     observer.observe(scroller);
     return () => {
       if (raf) cancelAnimationFrame(raf);
@@ -235,6 +313,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     gutterW,
     leftBand,
     rightTotal,
+    contentWidth,
     scrollRef,
   ]);
 
@@ -273,6 +352,8 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
   }
 
   const placement = geom.placement(cell.columnId);
+  const zoneRect = column.renderEditor ? null : cellToZoneRect(cell, geom);
+  const frame = zoneRect && toWallRect(zoneRect, geom);
   const width = placement?.width ?? 140;
   const status = edit.status as EditStatus;
   const hasError = status === "error";
@@ -302,7 +383,6 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       <NativeSelectEditor
         label={`${column.name}, row ${cell.rowIndex + 1}`}
         api={ctx}
-        width={width}
         options={column.options ?? []}
         onEscape={cancel}
       />
@@ -337,24 +417,37 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       onFocusCapture={(event) => {
         restoreFocusRef.current = event.target as HTMLElement;
       }}
-      style={{ display: loading ? "none" : undefined }}
+      style={
+        column.renderEditor
+          ? { display: loading ? "none" : undefined }
+          : ({
+              display: loading ? "none" : undefined,
+              width: frame?.width,
+              "--dgr-editor-row-height": `${rowHeight}px`,
+            } as CSSProperties)
+      }
       inert={loading ? inertAttribute : undefined}
       aria-hidden={loading || undefined}
       data-default-editor={!column.renderEditor || undefined}
       data-editing=""
       data-invalid={hasError ? "" : undefined}
     >
-      {content}
+      {column.renderEditor ? (
+        content
+      ) : (
+        <div className="dgr-editor-scroll">{content}</div>
+      )}
       {!column.renderEditor && (
         <div
           className="dgr-editor-actions"
+          ref={actionsRef}
           onPointerDown={(event) => event.preventDefault()}
         >
-          <button type="button" onClick={commit}>
-            Save edit
+          <button type="button" className="dgr-editor-cancel" onClick={cancel}>
+            {cancelLabel}
           </button>
-          <button type="button" onClick={cancel}>
-            Cancel edit
+          <button type="button" className="dgr-editor-save" onClick={commit}>
+            {saveLabel}
           </button>
         </div>
       )}
