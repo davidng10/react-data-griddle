@@ -1,6 +1,3 @@
-import { DEFAULT_COL_WIDTH } from "./constants";
-
-import type { Direction } from "../core/selection/geometry";
 import type { Column } from "../core/types";
 
 export interface ZoneLayout {
@@ -10,10 +7,10 @@ export interface ZoneLayout {
   total: number;
 }
 
-// `widthOf` lets callers provide resolved widths; other callers use each column's base width.
+/** Lay a zone's columns out left to right, using each column's resolved width. */
 export function zoneLayout<T>(
   cols: Column<T>[],
-  widthOf: (col: Column<T>) => number = (c) => c.width ?? DEFAULT_COL_WIDTH
+  widthOf: (col: Column<T>) => number
 ): ZoneLayout {
   const widths = cols.map(widthOf);
   const offsets = new Array<number>(widths.length);
@@ -42,13 +39,3 @@ export function colIndexAtX(offsets: number[], x: number): number {
   }
   return ans;
 }
-
-export const clampNum = (n: number, lo: number, hi: number) =>
-  Math.max(lo, Math.min(hi, n));
-
-export const ARROW_DIR: Record<string, Direction> = {
-  ArrowUp: "up",
-  ArrowDown: "down",
-  ArrowLeft: "left",
-  ArrowRight: "right",
-};

@@ -57,12 +57,12 @@ export function FloatingTextEditor(props: {
       e.preventDefault();
       props.onEscape();
     }
-    // Shift+Enter falls through → a newline (the textarea grows).
+    // Shift+Enter falls through and inserts a newline. The textarea grows to fit.
   };
 
-  // Bare textarea — transparent and always borderless: it FILLS the grid-owned host panel, whose
-  // single frame changes from blue to red on a validation error. The message becomes a quiet footer
-  // in that panel; both states clear once the user types (`error` → `editing`).
+  // The textarea is transparent and borderless. It fills the host panel, which the grid owns and
+  // whose single frame turns from blue to red on a validation error. The message is a footer in
+  // that panel.
   return (
     <>
       <textarea

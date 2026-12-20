@@ -5,16 +5,23 @@ Public usage goes in `README.md` and `docs/`. Implementation history goes in nei
 
 ## Structure
 
+Everything below is under `packages/data-griddle/src/`.
+
 ```text
-packages/data-griddle/src/data-grid.tsx              React shell and interaction composition
-packages/data-griddle/src/components/                headers, cells, zones, and overlays
-packages/data-griddle/src/hooks/                     layout, editing, keyboard, and pointer gestures
-packages/data-griddle/src/core/store/                plain TypeScript observable stores
-packages/data-griddle/src/core/selection/geometry.ts pure navigation and overlay geometry
-packages/data-griddle/src/core/types/                public data and column contracts
-packages/data-griddle/src/editors/                   portal host and built-in editors
-packages/data-griddle/src/internal/                  shared layout, styling, and utility code
+index.ts          public exports
+data-grid.tsx     the shell: owns the DOM frame and the stores, and wires the hooks together
+components/       headers, cells, zones, and overlays
+hooks/            one hook per concern (see the table below)
+editors/          portal host, built-in editors, and editor positioning
+core/store/       plain TypeScript observable stores
+core/selection/   pure geometry, and selection reconciliation
+core/types/       public data and column contracts
+internal/         shared layout, styling, and utility code
+__tests__/        unit tests, mirroring the folders above
 ```
+
+`core/` and `internal/` hold plain TypeScript with no React state. Put logic there when it can be
+a pure function, and test it in Node.
 
 `apps/docs/` is the docs site. Its pages in `apps/docs/content/docs/` render the demos in
 `apps/docs/examples/`. `apps/sandbox/` is the dev sandbox, which mounts the library source and the
@@ -22,6 +29,53 @@ docs Playground setup without docs styling. `fixtures/shared/Example.tsx` holds 
 consumer checks copy into packed consumers. None of these ship in the package. See the
 [package verification guide](./docs/PACKAGE_VERIFICATION.md) for what the checks cover and how to
 run them.
+
+### Where to look
+
+| To change                                       | Start in                                                        |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| Column widths, zones, or virtualization         | `hooks/useGridLayout.ts`                                        |
+| Hit testing or coordinate conversion            | `hooks/useGridGeometryHelpers.ts`, `core/selection/geometry.ts` |
+| Which gesture gets a press, or when one cancels | `hooks/usePointerGestures.ts`                                   |
+| Cell selection, drag ranges, taps, double taps  | `hooks/useDragSelect.ts`                                        |
+| Column reordering                               | `hooks/useColumnDrag.ts`, `internal/column-drag-ghost.ts`       |
+| Column resizing                                 | `hooks/useColumnResize.ts`                                      |
+| Keyboard navigation                             | `hooks/useGridKeyboard.ts`                                      |
+| Validation, commits, and optimistic saves       | `hooks/useCellEditing.ts`                                       |
+| Where the editor appears                        | `editors/position-editor.ts`, `editors/editor-placement.ts`     |
+| Controlled and uncontrolled column state        | `hooks/useColumnOrder.ts`, `hooks/useColumnWidths.ts`           |
+| Selection surviving row and column changes      | `hooks/useSelectionSync.ts`, `core/selection/reconcile.ts`      |
+| `DataGridHandle`                                | `hooks/useFocusCellHandle.ts`                                   |
+| Timings, thresholds, and default sizes          | `internal/constants.ts`                                         |
+
+### Shell composition
+
+`DataGrid` calls its hooks in this order. Layout effects run in call order, so the position of
+step 7 is part of the behaviour.
+
+1. `useColumnOrder` and `useColumnWidths` resolve controlled or uncontrolled column state.
+2. `useGridLayout` derives the zones and geometry and runs both virtualizers.
+3. `useSelectionSync` reconciles the selection with the new rows and columns.
+4. `useGridGeometryHelpers` builds the hit tests that every gesture shares.
+5. `useCellEditing` returns the editing API.
+6. `useColumnResize`, `useColumnDrag`, and `useDragSelect` are the three pointer gestures.
+7. `useFocusCellHandle` exposes `focusCell`. It must come after step 3. See
+   [Public customization and commands](#public-customization-and-commands).
+8. `usePointerGestures` routes pointer events to the gestures of step 6 and cancels them.
+9. `useGridKeyboard` handles keys on the scroller.
+
+### Conventions
+
+- Components are `PascalCase.tsx`, hooks in `hooks/` are `useName.ts`, and every other module is
+  `kebab-case.ts`.
+- A callback that outlives its render (a native listener, a timer, a function a consumer kept)
+  reads the latest handlers from a ref. Write the ref in a layout effect, never during render:
+  `const latestRef = useRef(handlers); useLayoutEffect(() => { latestRef.current = handlers; });`.
+  Keep this inline. A helper hook that takes the handlers makes the `react-hooks/purity` lint
+  rule flag the `Date.now()` call in `useDragSelect`.
+- Use the shared helpers instead of inlining them again: `sameCell` (`core/types/ids.ts`),
+  `clamp`, `distanceFrom`, `cellRenderContext`, and `listenToTouch` (all in `internal/`).
+- A number with a meaning gets a name in `internal/constants.ts`.
 
 ## Rendering model
 
@@ -55,7 +109,7 @@ can keep assuming a non-null array.
 
 While loading, the content is `inert`, and capture-phase guards also block React events that
 bubble up from the editor portal in `document.body`. A layout effect cancels gestures and releases
-pointer capture. A cancelled resize and a lost capture both discard the guide. Only a clean
+pointer capture (in `usePointerGestures`). A cancelled resize and a lost capture both discard the guide. Only a clean
 `pointerup` commits a width. `EmptyRowsLayer`, the static skeleton behind virtualized cells, must
 not depend on `loading`.
 
@@ -115,8 +169,8 @@ Pointer gestures overlap in the header, so they run in this order:
 2. Column reorder takes presses on the rest of an eligible header.
 3. Cell selection handles the body.
 
-Each handler reports whether it consumed the event. Keep this order when you add or change a
-gesture.
+Each handler reports whether it consumed the event. `usePointerGestures` owns this order and the
+single pointer that may hold a gesture. Keep the order when you add or change a gesture.
 
 Column reorder stays inside the source zone and can't cross an action column or a column with
 `reorderBarrier`. Only drags in the center zone auto-scroll at the edges. Column resize moves a
@@ -133,8 +187,10 @@ positioned child of the host, so the host's `contains` checks (outside click, bl
 restoration) still cover it. `placeEditorTab` puts it below the frame, then above, then below with
 the frame moved up, and clamps it to the visual viewport. The frame's height is capped first so the
 tab always fits beside it. The stylesheet shows the tab, with 40px buttons, only when
-`(any-pointer: coarse)` matches; elsewhere it is `display: none`, and `place()` then treats it as
-absent: no tab height or gap is reserved and the frame may use the whole viewport height.
+`(any-pointer: coarse)` matches; elsewhere it is `display: none`, and `positionEditor` then treats
+it as absent: no tab height or gap is reserved and the frame may use the whole viewport height.
+`editor-placement.ts` holds the pure placement maths, and `position-editor.ts` reads and writes the
+DOM.
 
 A commit runs these steps:
 
@@ -214,13 +270,13 @@ shows again or remounts, it recopies the theme and remeasures without discarding
 
 ## Public customization and commands
 
-`DataGrid` wraps `forwardRef` in a way that keeps its generic row type. `useImperativeHandle`
+`DataGrid` wraps `forwardRef` in a way that keeps its generic row type. `useFocusCellHandle`
 exposes only `focusCell`. It looks up the row by ID, then the column, and checks that the column is
 selectable. Then it checks loading, edit state, and each gesture's `isActive` query, all before
 changing anything. The reorder query also returns true for a press that hasn't yet moved far enough
 to start a drag. On success, `focusCell` uses the same store and scroll helper as keyboard
-navigation. Selection is adjusted for data changes in a layout effect that runs before the new
-handle is exposed. Otherwise a parent's layout effect could call the command and later have it
+navigation. Selection is adjusted for data changes in a layout effect (`useSelectionSync`) that runs before
+the new handle is exposed, which is why the shell calls it first. Otherwise a parent's layout effect could call the command and later have it
 remapped against old row indices. No cell subscribes to the handle.
 
 `RowGutter` renders custom and native checkboxes. Control callbacks go through a dispatcher that a
@@ -251,9 +307,12 @@ selection, and the resize and reorder guides live in stores.
 
 ### Range selection
 
+The timings and distances in this section are named constants in `internal/constants.ts`:
+`TOUCH_HOLD_MS`, `TOUCH_SLOP`, `DOUBLE_TAP_MS`, and `DOUBLE_TAP_SLOP`.
+
 A touch starts a tap-or-hold candidate with a 500 ms timer and an 8px movement limit. Moving before
 the timer fires leaves native scrolling alone. Once the hold activates, the grid creates a one-cell
-range, then uses the same hit testing and edge auto-scroll as the mouse. The shell tracks the
+range, then uses the same hit testing and edge auto-scroll as the mouse. `usePointerGestures` tracks the
 pointer ID, sets pointer capture on the scroller, and cancels on a second contact or on changes to
 row IDs or geometry.
 

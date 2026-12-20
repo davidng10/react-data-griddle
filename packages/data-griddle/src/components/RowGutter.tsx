@@ -12,18 +12,17 @@ import type {
   SelectionCheckboxProps,
 } from "../core/types";
 
-// Shell-owned row-selection gutter, pinned at the far left. Subscribes to the store for the
-// selected-row set (a click re-renders only this leaf, never the body). Re-renders on scroll too
-// (its windowed rows change), but that's ~30 checkboxes — negligible next to the body.
+// The row-selection gutter, pinned at the far left. It subscribes to the store for the set of
+// selected rows, so a click re-renders only this component and never the body. It also re-renders
+// on scroll, because its windowed rows change, but that is a few dozen checkboxes.
 export function RowGutter(props: {
   gridId: string;
   store: GridStore;
   vRows: VirtualItem[];
-  rowIdAt: (index: number) => RowId;
-  rowCount: number;
+  /** Every row id, in row order. */
+  rowIds: readonly RowId[];
   bodyHeight: number;
   rowHeight: number;
-  allRowIds: readonly RowId[];
   onSelectedRowIdsChange: (rowIds: ReadonlySet<RowId>) => void;
   disabled: boolean;
   readOnly: boolean;
@@ -33,11 +32,9 @@ export function RowGutter(props: {
   const {
     store,
     vRows,
-    rowIdAt,
-    rowCount,
+    rowIds,
     bodyHeight,
     rowHeight,
-    allRowIds,
     onSelectedRowIdsChange,
     disabled,
     readOnly,
@@ -53,36 +50,38 @@ export function RowGutter(props: {
     getSelectedRows,
     getSelectedRows
   );
-  // Scroll/focus/range updates reuse this count; do not scan the dataset on pointer movement.
+  // Memoized so that scroll, focus, and range updates don't rescan every row.
   const selectedCount = useMemo(
-    () => allRowIds.filter((id) => selectedRows.has(id)).length,
-    [allRowIds, selectedRows]
+    () => rowIds.filter((id) => selectedRows.has(id)).length,
+    [rowIds, selectedRows]
   );
+  const rowCount = rowIds.length;
   const allChecked = rowCount > 0 && selectedCount === rowCount;
   const someChecked = selectedCount > 0 && !allChecked;
 
-  // Controls may retain callbacks. Resolve every toggle against the latest committed props and
-  // store snapshot, including loading/read-only transitions and removed rows.
+  // A custom control may keep an old `onChange`. Every toggle therefore goes through this ref,
+  // which acts on the latest committed props and store snapshot. That covers loading and
+  // read-only transitions and rows that have been removed. With no row id it toggles every row.
   const toggleRef = useRef<(rowId?: RowId) => void>(() => {});
   useLayoutEffect(() => {
     toggleRef.current = (rowId) => {
-      if (disabled || readOnly || allRowIds.length === 0) return;
+      if (disabled || readOnly || rowIds.length === 0) return;
       const next = new Set(store.getSnapshot().selectedRows);
       if (rowId !== undefined) {
-        if (!allRowIds.includes(rowId)) return;
+        if (!rowIds.includes(rowId)) return;
         if (next.has(rowId)) next.delete(rowId);
         else next.add(rowId);
-      } else if (allRowIds.some((id) => next.has(id))) {
-        for (const id of allRowIds) next.delete(id);
+      } else if (rowIds.some((id) => next.has(id))) {
+        for (const id of rowIds) next.delete(id);
       } else {
-        for (const id of allRowIds) next.add(id);
+        for (const id of rowIds) next.add(id);
       }
       onSelectedRowIdsChange(next);
     };
     return () => {
       toggleRef.current = () => {};
     };
-  }, [disabled, readOnly, allRowIds, store, onSelectedRowIdsChange]);
+  }, [disabled, readOnly, rowIds, store, onSelectedRowIdsChange]);
   const toggle = useMemo(() => (rowId?: RowId) => toggleRef.current(rowId), []);
 
   return (
@@ -115,7 +114,7 @@ export function RowGutter(props: {
       </div>
       <div className="dgr-body" style={{ height: bodyHeight }}>
         {vRows.map((vr) => {
-          const rowId = rowIdAt(vr.index);
+          const rowId = rowIds[vr.index];
           return (
             <div
               className="dgr-gutter-cell"
@@ -171,7 +170,8 @@ function defaultCheckbox(props: SelectionCheckboxProps) {
   );
 }
 
-// Invoke render hooks in a leaf: onChange is event-only, never evaluated by the grid in render.
+// Calls the consumer's render callback from a leaf component. `onChange` is for events only: the
+// grid never calls it while rendering.
 function SelectionCheckbox({
   render,
   controlProps,

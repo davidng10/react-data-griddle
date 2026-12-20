@@ -1,17 +1,14 @@
 import { memo } from "react";
 
+import { cellRenderContext } from "../internal/cell-context";
 import { classNames } from "../internal/class-names";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import { readContent } from "../internal/read-content";
 
-import type {
-  CellRenderContext,
-  Column,
-  FrozenZone,
-  RowId,
-} from "../core/types";
+import type { Column, FrozenZone, RowId } from "../core/types";
 
-// Keep consumer callbacks inside the memo boundary so unchanged rows/columns skip their work.
+// Consumer callbacks (accessor, renderCell, cellClassName, editable) run inside this memoized
+// component, so a cell whose props didn't change skips them.
 function CellInner<T>(props: {
   id: string;
   row: T;
@@ -27,16 +24,14 @@ function CellInner<T>(props: {
   frozen?: FrozenZone;
 }) {
   const { row, rowId, column, rowIndex, x, y, width, height, frozen } = props;
-  const context: CellRenderContext<T> = {
+  const context = cellRenderContext({
     row,
     rowId,
     rowIndex,
     column,
-    columnId: column.id,
-    value: column.accessor(row),
     width,
     height,
-  };
+  });
   const editable = resolveColumnCapabilities(column).editable;
   const readOnly = !(typeof editable === "function"
     ? editable(context)

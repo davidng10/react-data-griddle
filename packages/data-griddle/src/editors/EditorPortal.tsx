@@ -1,5 +1,6 @@
-// Renders the active editor in a body portal so virtualization cannot unmount it and grid overflow
-// cannot clip it. The host is repositioned imperatively during scrolling to avoid cell re-renders.
+// Renders the active editor in a body portal, so virtualization can't unmount it and the scroll
+// container can't clip it. The portal doesn't move with the grid, so the host is repositioned
+// directly in the DOM on scroll and resize. This is the only subscriber to the edit store.
 
 import {
   useCallback,
@@ -10,32 +11,21 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import {
-  cellToZoneRect,
-  cellViewportRect,
-  cellWallViewportRect,
-  rightBandStart,
-  toWallRect,
-} from "../core/selection/geometry";
+import { cellToZoneRect, toWallRect } from "../core/selection/geometry";
+import { activeEditCell } from "../core/store/edit-store";
 import { useEditorTheme } from "../hooks/useEditorTheme";
+import { cellRenderContext } from "../internal/cell-context";
+import { DEFAULT_COL_WIDTH } from "../internal/constants";
 import { inertAttribute } from "../internal/inert";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
 import { FloatingTextEditor } from "./FloatingTextEditor";
 import { NativeSelectEditor } from "./NativeSelectEditor";
-import {
-  EDITOR_TAB_GAP,
-  maxFrameHeight,
-  placeEditorTab,
-} from "./editor-placement";
+import { positionEditor } from "./position-editor";
 
 import type { CSSProperties, ReactNode, RefObject } from "react";
-import type {
-  Direction,
-  GridGeometry,
-  ViewportInfo,
-} from "../core/selection/geometry";
+import type { Direction, GridGeometry } from "../core/selection/geometry";
 import type { EditStore } from "../core/store/edit-store";
-import type { CellEditContext, Column, EditStatus, RowId } from "../core/types";
+import type { CellEditContext, Column, RowId } from "../core/types";
 
 export interface EditorPortalProps<T> {
   frameRef: RefObject<HTMLDivElement | null>;
@@ -47,28 +37,22 @@ export interface EditorPortalProps<T> {
   rowIndexById: ReadonlyMap<RowId, number>;
   getRowId: (row: T, index: number) => RowId;
   geom: GridGeometry;
-  // View constants (px) needed to convert the active cell to viewport coords each reposition.
+  // Band sizes in px, needed to convert the active cell to viewport coordinates.
   gutterW: number;
   leftBand: number;
   rightTotal: number;
   contentWidth: number;
   rowHeight: number;
-  // Stable callbacks supplied by the shell (they read live props via refs).
+  // The editing API from `useCellEditing`. These callbacks are stable across renders.
   setDraft: (next: unknown) => void;
-  // EXPLICIT commit (the user actively saving from inside the editor) — exposed to editors as `ctx.commit`.
+  /** Explicit save from inside the editor. Editors receive it as `ctx.commit`. */
   commit: () => void;
-  // IMPLICIT commit (focus left the editor: blur / outside-click) — discards an invalid draft.
+  /** Focus left the editor (blur or outside click). Discards an invalid draft. */
   commitImplicit: () => void;
   cancel: () => void;
   commitAndMove: (dir: Direction) => void;
   saveLabel: string;
   cancelLabel: string;
-}
-
-function ifDisplayed(element: HTMLElement | null): HTMLElement | null {
-  return element && getComputedStyle(element).display !== "none"
-    ? element
-    : null;
 }
 
 export function EditorPortal<T>(props: EditorPortalProps<T>) {
@@ -100,16 +84,12 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     editStore.getSnapshot,
     editStore.getSnapshot
   );
-  const editRowIndex =
-    edit.status === "idle"
-      ? undefined
-      : edit.rowId == null
-        ? edit.cell.rowIndex
-        : rowIndexById.get(edit.rowId);
-  const cell =
-    edit.status === "idle" || editRowIndex == null
-      ? null
-      : { ...edit.cell, rowIndex: editRowIndex };
+  const cell = activeEditCell(edit, rowIndexById);
+  // Effects depend on these primitives and not on the `cell` object, so a keystroke, which
+  // changes the draft but not the cell, never re-runs them.
+  const rowIndex = cell?.rowIndex;
+  const columnId = cell?.columnId;
+
   const hostRef = useRef<HTMLDivElement | null>(null);
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -117,10 +97,14 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     hostRef.current = element;
     setHost(element);
   }, []);
-  // Hidden text has no measurable scroll height; resnapshot and measure on resume.
+
+  // A host hidden by loading has no measurable text, so the theme watcher stops. It copies the
+  // theme and remeasures when the host shows again.
   useEditorTheme(props.frameRef, loading ? null : host);
+
+  // Loading hides the host with `display: none`, which drops focus. Remember the focused editor
+  // element and restore it afterwards, unless the user has moved focus somewhere else.
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  // Remember editor focus across display:none. External focus always wins over restoration.
   useLayoutEffect(() => {
     const onFocus = (event: FocusEvent) => {
       if (
@@ -145,164 +129,53 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     ) {
       target.focus({ preventScroll: true });
     }
-  }, [loading, editRowIndex]);
-  // Latest IMPLICIT commit, read by the outside-click listener below (props are fresh closures each
-  // render). Outside-click is a focus-leaving trigger, so it discards an invalid draft (not `commit`).
-  const commitImplicitRef = useRef(commitImplicit);
-  useEffect(() => {
-    commitImplicitRef.current = commitImplicit;
-  });
+  }, [loading, rowIndex]);
 
-  // Position (and reposition on scroll/resize) the floating host in viewport coords. Runs in a
-  // layout effect so it's placed before paint (no 0,0 flash). Keyed on the cell's PRIMITIVES (not
-  // the cell object) so a keystroke — which changes the draft but reuses the same cell — never
-  // re-runs it; the effect rebuilds the cell from those primitives so it has no `cell` closure.
-  const rowIndex = cell?.rowIndex;
-  const columnId = cell?.columnId;
+  // Position the host before paint, so it never flashes at the top-left corner, and again
+  // whenever anything that affects its position changes.
   useLayoutEffect(() => {
     if (loading || rowIndex == null || columnId == null) return;
     const scroller = scrollRef.current;
     if (!scroller) return;
-    const target = { rowIndex, columnId };
 
     const place = () => {
-      const host = hostRef.current;
-      if (!host) return;
-      const origin = scroller.getBoundingClientRect();
-      const view: ViewportInfo = {
-        scrollLeft: scroller.scrollLeft,
-        scrollTop: scroller.scrollTop,
-        clientWidth: scroller.clientWidth,
-        clientHeight: scroller.clientHeight,
-        gutterW,
-        leftBand,
-        rightTotal,
-        contentWidth,
-      };
-      const rect = host.hasAttribute("data-default-editor")
-        ? cellWallViewportRect(target, geom, view)
-        : cellViewportRect(target, geom, view);
-      if (!rect) {
-        host.style.visibility = "hidden"; // unknown column — shouldn't happen
-        return;
-      }
-      // Keep the active editor "frozen" inside the usable (un-pinned) viewport: as the edited cell
-      // scrolls toward an edge the editor clamps to that edge and stays visible — it never tucks
-      // under the sticky header / frozen bands and never scrolls away (spec: the editor floats,
-      // it does not hide). When the cell is fully on-screen these clamps are no-ops. `rect.height`
-      // == the row height == the sticky-header height, so it's also the top inset.
-      const clamp = (n: number, lo: number, hi: number) =>
-        Math.max(lo, Math.min(hi, n));
-      const y = clamp(
-        rect.y,
-        rect.height,
-        Math.max(rect.height, view.clientHeight - rect.height)
-      );
-      // Horizontal clamp only matters for the center zone; frozen columns are pinned to their band.
-      const x =
-        geom.placement(columnId)?.zone === "center"
-          ? clamp(
-              rect.x,
-              view.leftBand,
-              Math.max(
-                view.leftBand,
-                rightBandStart(
-                  view.clientWidth,
-                  view.contentWidth,
-                  view.rightTotal
-                ) - rect.width
-              )
-            )
-          : rect.x;
-      host.style.visibility = "visible";
-      const viewport = window.visualViewport;
-      const viewportLeft = viewport?.offsetLeft ?? 0;
-      const viewportTop = viewport?.offsetTop ?? 0;
-      const availableWidth = viewport?.width ?? window.innerWidth;
-      const availableHeight = viewport?.height ?? window.innerHeight;
-      const tab = ifDisplayed(actionsRef.current);
-      const tabRect = tab?.getBoundingClientRect();
-      const tabSize = {
-        width: tabRect?.width ?? 0,
-        height: tabRect?.height ?? 0,
-      };
-      const frameMaxHeight = tab
-        ? maxFrameHeight(tabSize.height, availableHeight)
-        : availableHeight;
-      host.style.maxWidth = `${availableWidth}px`;
-      host.style.maxHeight = `${frameMaxHeight}px`;
-      const hostWidth = Math.min(
-        host.getBoundingClientRect().width || rect.width,
-        availableWidth
-      );
-      const hostHeight = Math.min(
-        host.getBoundingClientRect().height || rect.height,
-        frameMaxHeight
-      );
-      const left = clamp(
-        origin.left + x,
-        viewportLeft,
-        viewportLeft + availableWidth - hostWidth
-      );
-      const top = clamp(
-        origin.top + y,
-        viewportTop,
-        viewportTop + availableHeight - hostHeight
-      );
-      if (!tab) {
-        host.style.transform = `translate(${left}px, ${top}px)`;
-        return;
-      }
-      const { frameTop, tabLeft, placement } = placeEditorTab(
-        { left, top, width: hostWidth, height: hostHeight },
-        tabSize,
-        {
-          left: viewportLeft,
-          top: viewportTop,
-          width: availableWidth,
-          height: availableHeight,
-        }
-      );
-      host.style.transform = `translate(${left}px, ${frameTop}px)`;
-      tab.style.left = `${tabLeft - left - host.clientLeft}px`;
-      const hostStyle = getComputedStyle(host);
-      if (placement === "below") {
-        const border = parseFloat(hostStyle.borderBottomWidth) || 0;
-        tab.style.top = `calc(100% + ${EDITOR_TAB_GAP + border}px)`;
-        tab.style.bottom = "auto";
-      } else {
-        const border = parseFloat(hostStyle.borderTopWidth) || 0;
-        tab.style.bottom = `calc(100% + ${EDITOR_TAB_GAP + border}px)`;
-        tab.style.top = "auto";
-      }
-      tab.dataset.placement = placement;
+      if (!hostRef.current) return;
+      positionEditor({
+        host: hostRef.current,
+        actions: actionsRef.current,
+        scroller,
+        cell: { rowIndex, columnId },
+        geom,
+        bands: { gutterW, leftBand, rightTotal, contentWidth },
+      });
     };
-
     place();
-    let raf = 0;
-    const onScroll = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
+
+    // At most one reposition per frame.
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
         place();
       });
     };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    window.addEventListener("scroll", onScroll, true);
-    window.visualViewport?.addEventListener("resize", onScroll);
-    window.visualViewport?.addEventListener("scroll", onScroll);
-    const observer = new ResizeObserver(onScroll);
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, true);
+    window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
+    const observer = new ResizeObserver(schedule);
     if (hostRef.current) observer.observe(hostRef.current);
     if (actionsRef.current) observer.observe(actionsRef.current);
     observer.observe(scroller);
     return () => {
-      if (raf) cancelAnimationFrame(raf);
-      scroller.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      window.removeEventListener("scroll", onScroll, true);
-      window.visualViewport?.removeEventListener("resize", onScroll);
-      window.visualViewport?.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
       observer.disconnect();
     };
   }, [
@@ -317,18 +190,23 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     scrollRef,
   ]);
 
-  // Capture outside clicks before grid selection. Custom editor popups must render inside this host
-  // or their clicks will implicitly commit the edit.
+  // A press outside the host saves the edit, as an implicit commit. The listener runs in the
+  // capture phase, before grid selection sees the press. A custom editor's popup must render
+  // inside the host, or a press on it counts as an outside click.
+  const commitImplicitRef = useRef(commitImplicit);
+  useEffect(() => {
+    commitImplicitRef.current = commitImplicit;
+  });
   useEffect(() => {
     if (loading || rowIndex == null || columnId == null) return;
-    const onDown = (e: PointerEvent) => {
+    const onPointerDown = (event: PointerEvent) => {
       const host = hostRef.current;
-      const t = e.target;
-      if (host && t instanceof Node && !host.contains(t))
+      if (host && event.target instanceof Node && !host.contains(event.target))
         commitImplicitRef.current();
     };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", onPointerDown, true);
   }, [loading, rowIndex, columnId]);
 
   if (edit.status === "idle") return null;
@@ -337,6 +215,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
   const column = columns.find((c) => c.id === edit.cell.columnId);
   const row = cell == null ? undefined : rows[cell.rowIndex];
   if (!column || row == null || !cell) {
+    // The edited row or column is gone. The draft is kept in case it comes back.
     if (loading) return null;
     return (
       <div className="dgr-draft-notice" role="status">
@@ -351,37 +230,33 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     );
   }
 
-  const placement = geom.placement(cell.columnId);
-  const zoneRect = column.renderEditor ? null : cellToZoneRect(cell, geom);
-  const frame = zoneRect && toWallRect(zoneRect, geom);
-  const width = placement?.width ?? 140;
-  const status = edit.status as EditStatus;
-  const hasError = status === "error";
-
+  const isCustom = column.renderEditor != null;
+  const width = geom.placement(cell.columnId)?.width ?? DEFAULT_COL_WIDTH;
   const ctx: CellEditContext<T> = {
-    row,
-    rowId: getRowId(row, cell.rowIndex),
-    rowIndex: cell.rowIndex,
-    column,
-    columnId: column.id,
-    value: column.accessor(row),
+    ...cellRenderContext({
+      row,
+      rowId: getRowId(row, cell.rowIndex),
+      rowIndex: cell.rowIndex,
+      column,
+      width,
+      height: rowHeight,
+    }),
     draft: edit.draft,
     setDraft,
     commit,
     cancel,
-    status,
+    status: edit.status,
     error: edit.status === "error" ? edit.error : undefined,
-    width,
-    height: rowHeight,
   };
 
+  const label = `${column.name}, row ${cell.rowIndex + 1}`;
   let content: ReactNode;
   if (column.renderEditor) {
     content = column.renderEditor(ctx);
   } else if (column.type === "select") {
     content = (
       <NativeSelectEditor
-        label={`${column.name}, row ${cell.rowIndex + 1}`}
+        label={label}
         api={ctx}
         options={column.options ?? []}
         onEscape={cancel}
@@ -390,7 +265,7 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
   } else {
     content = (
       <FloatingTextEditor
-        label={`${column.name}, row ${cell.rowIndex + 1}`}
+        label={label}
         api={ctx}
         width={width}
         rowHeight={rowHeight}
@@ -401,12 +276,25 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
     );
   }
 
+  // Built-in editors are framed on the cell's wall rectangle. A custom editor sizes itself.
+  const zoneRect = isCustom ? null : cellToZoneRect(cell, geom);
+  const frame = zoneRect && toWallRect(zoneRect, geom);
+  const hostStyle = {
+    display: loading ? "none" : undefined,
+    ...(!isCustom && {
+      width: frame?.width,
+      "--dgr-editor-row-height": `${rowHeight}px`,
+    }),
+  } as CSSProperties;
+
   return createPortal(
     <div
       className="dgr-editor-host"
       ref={attachHost}
       onBlur={(event) => {
-        if (column.renderEditor || loading) return;
+        // A built-in editor saves when focus leaves the host. A custom editor is saved only by
+        // a press outside it.
+        if (isCustom || loading) return;
         if (
           event.relatedTarget instanceof Node &&
           event.currentTarget.contains(event.relatedTarget)
@@ -417,27 +305,17 @@ export function EditorPortal<T>(props: EditorPortalProps<T>) {
       onFocusCapture={(event) => {
         restoreFocusRef.current = event.target as HTMLElement;
       }}
-      style={
-        column.renderEditor
-          ? { display: loading ? "none" : undefined }
-          : ({
-              display: loading ? "none" : undefined,
-              width: frame?.width,
-              "--dgr-editor-row-height": `${rowHeight}px`,
-            } as CSSProperties)
-      }
+      style={hostStyle}
       inert={loading ? inertAttribute : undefined}
       aria-hidden={loading || undefined}
-      data-default-editor={!column.renderEditor || undefined}
+      data-default-editor={!isCustom || undefined}
       data-editing=""
-      data-invalid={hasError ? "" : undefined}
+      data-invalid={edit.status === "error" ? "" : undefined}
     >
-      {column.renderEditor ? (
-        content
-      ) : (
-        <div className="dgr-editor-scroll">{content}</div>
-      )}
-      {!column.renderEditor && (
+      {isCustom ? content : <div className="dgr-editor-scroll">{content}</div>}
+      {!isCustom && (
+        // Preventing the default on pointerdown keeps focus in the editor's input while a
+        // button is pressed.
         <div
           className="dgr-editor-actions"
           ref={actionsRef}

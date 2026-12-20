@@ -4,9 +4,9 @@
 import type { ColumnId, RowId } from "../types/ids";
 
 /**
- * How long the error state lives: the red-flash animation duration AND the delay before the entry
- * is cleared (which reverts the cell to its old value). Single-sourced so the two can't drift —
- * a mismatch makes the flash "reappear" after the animation ends. Tune here.
+ * How long the error state lasts. It is both the duration of the red flash animation and the
+ * delay before the entry is cleared, which reverts the cell to its old value. They share one
+ * constant because a mismatch makes the flash reappear after the animation ends.
  */
 export const ERROR_FLASH_MS = 500;
 

@@ -1,7 +1,16 @@
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
+import { sameCell } from "../core/types/ids";
 import { edgeScrollDelta } from "../internal/auto-scroll";
+import {
+  DOUBLE_TAP_MS,
+  DOUBLE_TAP_SLOP,
+  TOUCH_HOLD_MS,
+  TOUCH_SLOP,
+} from "../internal/constants";
+import { distanceFrom } from "../internal/distance";
+import { listenToTouch } from "../internal/touch-listeners";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
 
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
@@ -21,8 +30,33 @@ export interface DragSelectHandlers {
   isActive: () => boolean;
 }
 
+/** A touch on a cell that hasn't yet become a tap, a hold, or a native scroll. */
+interface TouchPress {
+  x: number;
+  y: number;
+  scrollTop: number;
+  scrollLeft: number;
+  cell: CellCoord;
+  /** This press follows a completed tap on the same cell closely enough to be a double tap. */
+  secondTap: boolean;
+}
+
+/** A completed tap, kept so the next press can be recognised as a double tap. */
+interface CompletedTap {
+  cell: CellCoord;
+  x: number;
+  y: number;
+  time: number;
+}
+
 // Handles cell focus, drag selection, edge auto-scroll, and click-to-edit. Updates go through the
 // selection store so pointer movement does not re-render cells.
+//
+// Mouse: a press focuses the cell and starts a drag. Releasing on an already-focused cell without
+// crossing into another opens the editor.
+// Touch: a press is a candidate (`pressRef`). Releasing in place is a tap, and a second tap on the
+// same cell opens the editor. Holding in place for TOUCH_HOLD_MS starts a range drag. Moving
+// first leaves the touch to native scrolling.
 export function useDragSelect<T>(args: {
   store: GridStore;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -35,53 +69,35 @@ export function useDragSelect<T>(args: {
   const { leftBand, right } = layout;
   const { hitTest } = helpers;
 
-  const tapRef = useRef<{
-    x: number;
-    y: number;
-    scrollTop: number;
-    scrollLeft: number;
-    cell: CellCoord;
-    secondTap: boolean;
-  } | null>(null);
-  const lastTouchTapRef = useRef<{
-    cell: CellCoord;
-    x: number;
-    y: number;
-    time: number;
-  } | null>(null);
+  // Touch candidate state.
+  const pressRef = useRef<TouchPress | null>(null);
+  const lastTapRef = useRef<CompletedTap | null>(null);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const completedTouchTapRef = useRef(false);
+  const detachTouchRef = useRef<(() => void) | null>(null);
+  // Set by a tap's pointerup so the `touchend` that follows can suppress double-tap zoom.
+  const completedTapRef = useRef(false);
+  // A hold activated, so touch moves extend the range instead of scrolling.
   const touchRangeRef = useRef(false);
-  const touchListenersRef = useRef<{
-    target: EventTarget;
-    move: (event: TouchEvent) => void;
-    cancel: () => void;
-  } | null>(null);
+
+  // Drag state, shared by mouse drags and activated touch holds.
   const draggingRef = useRef(false);
   const lastHitRef = useRef<CellCoord | null>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const autoScrollRef = useRef<number | null>(null);
-  // Open an already-focused cell only if the pointer never crosses into another cell.
-  const pendingEditRef = useRef<CellCoord | null>(null);
+  // The drag crossed into another cell, which makes it a selection and not a click.
   const movedRef = useRef(false);
+  // The already-focused cell that a click may open for editing on release.
+  const pendingEditRef = useRef<CellCoord | null>(null);
 
   const extendDrag = (cell: CellCoord | null) => {
-    if (!cell) return;
-    const last = lastHitRef.current;
-    if (
-      last &&
-      last.rowIndex === cell.rowIndex &&
-      last.columnId === cell.columnId
-    ) {
-      return; // same cell — skip the redundant store update
-    }
+    if (!cell || sameCell(lastHitRef.current, cell)) return;
     lastHitRef.current = cell;
-    movedRef.current = true; // crossed into another cell → this is a drag-select, not a click
+    movedRef.current = true;
     store.extendTo(cell);
   };
 
-  // Start edge auto-scroll only after crossing a cell. Without this guard, a stationary click in a
-  // frozen band would be mistaken for a pointer beyond the scrolling region.
+  // Edge auto-scroll waits until the drag has crossed a cell. Otherwise a stationary click in a
+  // frozen band would count as a pointer beyond the scrolling region.
   const autoScrollTick = () => {
     if (!draggingRef.current) {
       autoScrollRef.current = null;
@@ -103,98 +119,85 @@ export function useDragSelect<T>(args: {
   };
 
   const detachTouchListeners = () => {
-    const listeners = touchListenersRef.current;
-    if (!listeners) return;
-    listeners.target.removeEventListener(
-      "touchmove",
-      listeners.move as EventListener
-    );
-    listeners.target.removeEventListener("touchcancel", listeners.cancel);
-    touchListenersRef.current = null;
+    detachTouchRef.current?.();
+    detachTouchRef.current = null;
   };
 
-  const clearTap = () => {
+  // Drop the touch candidate: it became a scroll, a hold, or a release.
+  const clearPress = () => {
     detachTouchListeners();
     if (holdTimerRef.current != null) {
       clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
-    tapRef.current = null;
+    pressRef.current = null;
   };
 
   const resetTouchTap = () => {
-    lastTouchTapRef.current = null;
-    completedTouchTapRef.current = false;
-    if (tapRef.current) tapRef.current.secondTap = false;
+    lastTapRef.current = null;
+    completedTapRef.current = false;
+    if (pressRef.current) pressRef.current.secondTap = false;
   };
 
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const previousTap = lastTouchTapRef.current;
-    resetTouchTap(); // Each new press consumes the previous tap, even if it becomes a swipe/hold.
-    const cell = hitTest(e.clientX, e.clientY);
-    if (!cell) return; // header / gutter / outside — let native handlers (e.g. checkboxes) run
-    if (e.pointerType === "touch") {
-      // Touch events retain their original target even if virtualization removes it. Keep
-      // listeners on that target until release; stable grid capture owns pointerup/cancel.
-      const target = e.target;
-      const move = (event: TouchEvent) =>
-        touchHandlersRef.current.onTouchMove(event);
-      const cancel = () => touchHandlersRef.current.cancel();
-      target.addEventListener("touchmove", move as EventListener, {
-        passive: false,
-      });
-      target.addEventListener("touchcancel", cancel);
-      touchListenersRef.current = { target, move, cancel };
-      scrollRef.current?.setPointerCapture(e.pointerId);
-      tapRef.current = {
-        x: e.clientX,
-        y: e.clientY,
-        scrollTop: scrollRef.current?.scrollTop ?? 0,
-        scrollLeft: scrollRef.current?.scrollLeft ?? 0,
-        cell,
-        secondTap: Boolean(
-          previousTap &&
-          Date.now() - previousTap.time <= 300 &&
-          previousTap.cell.rowIndex === cell.rowIndex &&
-          previousTap.cell.columnId === cell.columnId &&
-          Math.hypot(e.clientX - previousTap.x, e.clientY - previousTap.y) <= 24
-        ),
-      };
-      holdTimerRef.current = setTimeout(() => {
-        holdTimerRef.current = null;
-        const tap = tapRef.current;
-        const el = scrollRef.current;
-        if (!tap || !el) return;
-        if (
-          el.scrollTop !== tap.scrollTop ||
-          el.scrollLeft !== tap.scrollLeft
-        ) {
-          clearTap();
-          return;
-        }
-        tapRef.current = null;
-        touchRangeRef.current = true;
-        draggingRef.current = true;
-        movedRef.current = false;
-        pendingEditRef.current = null;
-        lastHitRef.current = tap.cell;
-        pointerRef.current = { x: tap.x, y: tap.y };
-        store.focusCell(tap.cell);
-        store.extendTo(tap.cell); // Show a one-cell range as the hold activation cue.
-        el.focus({ preventScroll: true });
-        autoScrollRef.current = requestAnimationFrame(autoScrollTick);
-      }, 500);
+  // End the drag and its auto-scroll loop. A clean release and a lost capture both call this, so
+  // a gesture can't be left running.
+  const stopDrag = () => {
+    detachTouchListeners();
+    draggingRef.current = false;
+    touchRangeRef.current = false;
+    if (autoScrollRef.current != null) {
+      cancelAnimationFrame(autoScrollRef.current);
+      autoScrollRef.current = null;
+    }
+  };
+
+  // The finger is still where it went down and nothing scrolled under it.
+  const isStationary = (
+    press: TouchPress,
+    at: { clientX: number; clientY: number }
+  ) =>
+    distanceFrom(press, at) <= TOUCH_SLOP &&
+    press.scrollTop === scrollRef.current?.scrollTop &&
+    press.scrollLeft === scrollRef.current?.scrollLeft;
+
+  // The hold timer fired: turn the candidate into a one-cell range that touch moves extend.
+  const activateTouchRange = () => {
+    holdTimerRef.current = null;
+    const press = pressRef.current;
+    const el = scrollRef.current;
+    if (!press || !el) return;
+    if (
+      el.scrollTop !== press.scrollTop ||
+      el.scrollLeft !== press.scrollLeft
+    ) {
+      clearPress();
       return;
     }
-    // Was this exact cell already the (single) focus before this press? If so, a plain click on it
-    // should open the editor (resolved on pointer-up, if the pointer didn't drag).
-    const prev = store.getSnapshot();
+    pressRef.current = null;
+    touchRangeRef.current = true;
+    draggingRef.current = true;
+    movedRef.current = false;
+    pendingEditRef.current = null;
+    lastHitRef.current = press.cell;
+    pointerRef.current = { x: press.x, y: press.y };
+    store.focusCell(press.cell);
+    store.extendTo(press.cell); // The one-cell range is the cue that the hold activated.
+    el.focus({ preventScroll: true });
+    autoScrollRef.current = requestAnimationFrame(autoScrollTick);
+  };
+
+  const beginMouseDrag = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    cell: CellCoord
+  ) => {
+    // A plain click on the only focused cell opens the editor. That is decided on release, once
+    // it is known the pointer didn't drag.
+    const previous = store.getSnapshot();
     const alreadyFocused =
       !e.shiftKey &&
-      prev.range == null &&
-      prev.focusedCell != null &&
-      prev.focusedCell.rowIndex === cell.rowIndex &&
-      prev.focusedCell.columnId === cell.columnId;
+      previous.range == null &&
+      previous.focusedCell != null &&
+      sameCell(previous.focusedCell, cell);
     scrollRef.current?.focus({ preventScroll: true });
     pendingEditRef.current = alreadyFocused ? cell : null;
     movedRef.current = false;
@@ -209,48 +212,60 @@ export function useDragSelect<T>(args: {
     }
   };
 
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // Each new press consumes the previous tap, even if this press becomes a swipe or a hold.
+    const previousTap = lastTapRef.current;
+    resetTouchTap();
+    const cell = hitTest(e.clientX, e.clientY);
+    // The header, the gutter, and empty space keep their native handling (checkboxes, for one).
+    if (!cell) return;
+    if (e.pointerType !== "touch") {
+      beginMouseDrag(e, cell);
+      return;
+    }
+    // Pointer capture keeps the release and cancel events on the scroller.
+    detachTouchRef.current = listenToTouch(e.target, {
+      move: (event) => latestRef.current.onTouchMove(event),
+      cancel: () => latestRef.current.cancel(),
+    });
+    scrollRef.current?.setPointerCapture(e.pointerId);
+    pressRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      scrollTop: scrollRef.current?.scrollTop ?? 0,
+      scrollLeft: scrollRef.current?.scrollLeft ?? 0,
+      cell,
+      secondTap:
+        previousTap != null &&
+        Date.now() - previousTap.time <= DOUBLE_TAP_MS &&
+        sameCell(previousTap.cell, cell) &&
+        distanceFrom(previousTap, e) <= DOUBLE_TAP_SLOP,
+    };
+    holdTimerRef.current = setTimeout(activateTouchRange, TOUCH_HOLD_MS);
+  };
+
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (
-      tapRef.current &&
-      Math.hypot(e.clientX - tapRef.current.x, e.clientY - tapRef.current.y) > 8
-    )
-      clearTap();
-    // Touch movement is consumed by the non-passive native listener below, after it has
-    // prevented browser scrolling. Pointer cancellation still uses the shell's cleanup path.
+    if (pressRef.current && distanceFrom(pressRef.current, e) > TOUCH_SLOP)
+      clearPress();
+    // An activated touch range is extended by the native `touchmove` listener, which can also
+    // stop the browser from scrolling.
     if (e.pointerType === "touch" || !draggingRef.current) return;
     pointerRef.current = { x: e.clientX, y: e.clientY };
     extendDrag(hitTest(e.clientX, e.clientY, true));
   };
 
-  // End the drag and its auto-scroll loop. Shared by a clean pointer-up and an interrupted
-  // lost-pointer-capture so the gesture can never be left "live".
-  const stopDrag = () => {
-    detachTouchListeners();
-    draggingRef.current = false;
-    touchRangeRef.current = false;
-    if (autoScrollRef.current != null) {
-      cancelAnimationFrame(autoScrollRef.current);
-      autoScrollRef.current = null;
-    }
-  };
-
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const tap = tapRef.current;
+    const press = pressRef.current;
     let touchEditCell: CellCoord | null = null;
-    clearTap();
-    if (
-      tap &&
-      Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 8 &&
-      tap.scrollTop === scrollRef.current?.scrollTop &&
-      tap.scrollLeft === scrollRef.current?.scrollLeft
-    ) {
-      store.focusCell(tap.cell);
+    clearPress();
+    if (press && isStationary(press, e)) {
+      store.focusCell(press.cell);
       scrollRef.current?.focus({ preventScroll: true });
-      completedTouchTapRef.current = true;
-      if (tap.secondTap) touchEditCell = tap.cell;
+      completedTapRef.current = true;
+      if (press.secondTap) touchEditCell = press.cell;
       else
-        lastTouchTapRef.current = {
-          cell: tap.cell,
+        lastTapRef.current = {
+          cell: press.cell,
           x: e.clientX,
           y: e.clientY,
           time: Date.now(),
@@ -260,31 +275,28 @@ export function useDragSelect<T>(args: {
     if (scrollRef.current?.hasPointerCapture(e.pointerId))
       scrollRef.current.releasePointerCapture(e.pointerId);
     if (touchEditCell) {
-      // Mount/focus the editor within the touch release, preserving the user activation
-      // needed by mobile keyboards. No timer or cell render participates in recognition.
+      // Mount and focus the editor inside the touch release. Mobile browsers only open the
+      // keyboard for a focus that happens during a user gesture.
       flushSync(() => beginEdit(touchEditCell));
     }
-    // A click (no drag) on the already-focused cell enters edit mode.
+    // A click with no drag on the already-focused cell opens the editor.
     const editCell = pendingEditRef.current;
     pendingEditRef.current = null;
-    const releasedCell = hitTest(e.clientX, e.clientY);
     if (
       editCell &&
       !movedRef.current &&
-      releasedCell?.rowIndex === editCell.rowIndex &&
-      releasedCell.columnId === editCell.columnId
+      sameCell(hitTest(e.clientX, e.clientY), editCell)
     )
       beginEdit(editCell);
   };
 
-  // Pointer capture was lost WITHOUT a pointer-up — touch `pointercancel`, the captured node
-  // re-rendering out, or another gesture stealing capture. Without this the drag would never
-  // end: `draggingRef` stays true, so the auto-scroll RAF keeps rescheduling (scrolling every
-  // frame if the pointer sat in an edge band) and `onPointerMove` keeps extending the range on
-  // plain hover. An interrupted gesture is an abort, so we drop the pending click-to-edit.
+  // Pointer capture ended with no `pointerup`: a touch `pointercancel`, the captured node
+  // unmounting, or another gesture taking capture. Without this the drag would never end. The
+  // auto-scroll loop would keep rescheduling, and plain hover would keep extending the range. An
+  // interrupted gesture is an abort, so the pending click-to-edit is dropped too.
   const onLostPointerCapture = () => {
     stopDrag();
-    clearTap();
+    clearPress();
     resetTouchTap();
     pendingEditRef.current = null;
   };
@@ -296,13 +308,14 @@ export function useDragSelect<T>(args: {
     }
     const touch = event.touches[0];
     if (!touchRangeRef.current) {
-      const tap = tapRef.current;
-      if (tap && Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) > 8)
-        clearTap();
-      return; // A swipe before the hold stays native, including pinch/page scrolling.
+      // A swipe before the hold activates stays native, including pinch and page scrolling.
+      const press = pressRef.current;
+      if (press && distanceFrom(press, touch) > TOUCH_SLOP) clearPress();
+      return;
     }
     if (!event.cancelable) {
-      onLostPointerCapture(); // The browser already owns the gesture; never fight its scroll.
+      // The browser already owns the gesture, so don't fight its scroll.
+      onLostPointerCapture();
       return;
     }
     event.preventDefault();
@@ -310,58 +323,47 @@ export function useDragSelect<T>(args: {
     extendDrag(hitTest(touch.clientX, touch.clientY, true));
   };
 
+  // Older Safari versions can zoom on a double tap despite `touch-action: manipulation`.
+  // Preventing the default of a completed cell tap stops that. `pointerup` usually comes before
+  // `touchend`, and this handles the reverse order too. Swipes, holds, pinches, and native
+  // controls are never claimed.
   const onTouchEnd = (event: TouchEvent) => {
-    const tap = tapRef.current;
+    const press = pressRef.current;
     const touch = event.changedTouches[0];
-    // Pointer-up usually precedes touch-end; also handle the reverse ordering. Older
-    // Safari versions can still double-tap zoom with touch-action: manipulation.
-    // Claim only completed cell taps, never a swipe, hold, pinch or native control.
     const validTap =
-      completedTouchTapRef.current ||
-      Boolean(
-        tap &&
-        touch &&
-        Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) <= 8 &&
-        tap.scrollTop === scrollRef.current?.scrollTop &&
-        tap.scrollLeft === scrollRef.current?.scrollLeft
-      );
-    completedTouchTapRef.current = false;
+      completedTapRef.current ||
+      Boolean(press && touch && isStationary(press, touch));
+    completedTapRef.current = false;
     if (validTap && event.touches.length === 0 && event.cancelable)
       event.preventDefault();
   };
 
-  // React's delegated touch listeners can be passive. Install a native listener on pointerdown
-  // (before touchstart), so an activated hold can prevent the first scrolling move.
-  // Changing touch-action after the timer fires cannot change an ongoing browser gesture.
-  const touchHandlersRef = useRef({
+  // Native listeners outlive the render that added them, so they call through to the handlers
+  // of the latest committed render.
+  const handlers = {
     onTouchMove,
     onTouchEnd,
     cancel: onLostPointerCapture,
     resetTouchTap,
-  });
+  };
+  const latestRef = useRef(handlers);
   useLayoutEffect(() => {
-    touchHandlersRef.current = {
-      onTouchMove,
-      onTouchEnd,
-      cancel: onLostPointerCapture,
-      resetTouchTap,
-    };
+    latestRef.current = handlers;
   });
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const cancel = () => touchHandlersRef.current.cancel();
-    const touchEnd = (event: TouchEvent) =>
-      touchHandlersRef.current.onTouchEnd(event);
+    const cancel = () => latestRef.current.cancel();
+    const touchEnd = (event: TouchEvent) => latestRef.current.onTouchEnd(event);
     const scroll = (event: Event) => {
-      touchHandlersRef.current.resetTouchTap();
-      // Grid scrolling during an active range is our edge auto-scroll. Any scrolling
-      // before activation, or an ancestor moving under the finger, cancels the claim.
-      if (tapRef.current || (touchRangeRef.current && event.target !== el))
+      latestRef.current.resetTouchTap();
+      // Grid scrolling during an active range is the edge auto-scroll. Any scrolling before the
+      // hold activates, or an ancestor moving under the finger, cancels the claim.
+      if (pressRef.current || (touchRangeRef.current && event.target !== el))
         cancel();
     };
     const contextMenu = (event: Event) => {
-      if (tapRef.current || touchRangeRef.current) event.preventDefault();
+      if (pressRef.current || touchRangeRef.current) event.preventDefault();
     };
     el.addEventListener("contextmenu", contextMenu);
     el.addEventListener("touchend", touchEnd, { passive: false });
@@ -380,6 +382,6 @@ export function useDragSelect<T>(args: {
     onPointerUp,
     onLostPointerCapture,
     resetTouchTap,
-    isActive: () => Boolean(draggingRef.current || tapRef.current),
+    isActive: () => Boolean(draggingRef.current || pressRef.current),
   };
 }

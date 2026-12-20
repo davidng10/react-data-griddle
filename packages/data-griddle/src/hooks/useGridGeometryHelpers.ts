@@ -2,9 +2,10 @@ import {
   rightBandStart,
   scrollOffsetsForCell,
 } from "../core/selection/geometry";
+import { clamp } from "../internal/clamp";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import { RESIZE_HANDLE_WIDTH } from "../internal/constants";
-import { clampNum, colIndexAtX } from "../internal/layout";
+import { colIndexAtX } from "../internal/layout";
 
 import type { RefObject } from "react";
 import type { Zone } from "../core/selection/geometry";
@@ -12,40 +13,59 @@ import type { CellCoord, Column, ColumnId } from "../core/types";
 import type { ZoneLayout } from "../internal/layout";
 import type { GridLayout } from "./useGridLayout";
 
+export interface HeaderHit {
+  columnId: ColumnId;
+  zone: Zone;
+  /** Index of the column within its zone. */
+  sourceIndex: number;
+}
+
+export interface ResizeHandleHit {
+  columnId: ColumnId;
+  zone: Zone;
+  /** Index of the column within its zone. */
+  localIndex: number;
+  /** The column's current width (the resize start width). */
+  startWidth: number;
+  /** Zone-local x of the column's right boundary (the initial guide-line position). */
+  boundaryX: number;
+}
+
 export interface GridGeometryHelpers<T> {
+  /** Map a viewport point to a selectable cell. `clampToEdges` is for active drags only. */
   hitTest: (
     clientX: number,
     clientY: number,
     clampToEdges?: boolean
   ) => CellCoord | null;
-  headerHitTest: (
-    clientX: number,
-    clientY: number
-  ) => { columnId: ColumnId; zone: Zone; sourceIndex: number } | null;
+  /** Map a viewport point to the reorderable header under it. */
+  headerHitTest: (clientX: number, clientY: number) => HeaderHit | null;
   /** Map a point near a header's right edge to its resize handle. */
   headerResizeHitTest: (
     clientX: number,
     clientY: number,
     handleWidth?: number
-  ) => {
-    columnId: ColumnId;
-    zone: Zone;
-    localIndex: number;
-    /** The column's current width (the resize start width). */
-    startWidth: number;
-    /** Zone-local x of the column's right boundary (the initial guide-line position). */
-    boundaryX: number;
-  } | null;
+  ) => ResizeHandleHit | null;
   layoutFor: (zone: Zone) => ZoneLayout;
   zoneColsFor: (zone: Zone) => Column<T>[];
+  /** Convert a viewport x to a zone-local x, clamped to the zone. */
   zoneLocalXFor: (zone: Zone, clientX: number) => number;
   scrollCellIntoView: (cell: CellCoord) => void;
 }
 
-// Live-DOM geometry readers shared by the interaction hooks: map viewport points to cells/headers,
-// resolve per-zone layout/columns/local-x, and scroll a cell into view past the pinned chrome. These
-// close over the live `scrollRef` + `layout` and are intentionally recreated each render (no memo),
-// so every gesture reads the current scroll position and column placement.
+/** A point resolved to the zone under it. */
+interface ZoneHit<T> {
+  zone: Zone;
+  cols: Column<T>[];
+  layout: ZoneLayout;
+  /** The point's x in the zone's own coordinates. */
+  zoneX: number;
+}
+
+// Geometry readers that need the live DOM, shared by the interaction hooks. They map viewport
+// points to cells and headers, convert to zone-local coordinates, and scroll a cell clear of the
+// pinned chrome. They are recreated on every render on purpose (no memo), so each gesture reads
+// the current scroll position and column placement.
 export function useGridGeometryHelpers<T>(args: {
   scrollRef: RefObject<HTMLDivElement | null>;
   layout: GridLayout<T>;
@@ -64,215 +84,168 @@ export function useGridGeometryHelpers<T>(args: {
     totalWidth,
   } = layout;
 
-  // Which zone a viewport-local x falls in, plus that zone's columns, layout, and the zone-local x.
-  // The single source of truth for the gutter/left/center/right banding shared by hitTest,
-  // headerHitTest, and headerResizeHitTest — a band-boundary or scroll-offset fix lands here once.
-  // Returns null over the checkbox gutter or for an empty zone (neither is a hit).
-  const resolveZone = (
-    localX: number,
-    viewportW: number,
-    scrollLeft: number
-  ): {
-    zone: Zone;
-    cols: Column<T>[];
-    zl: ZoneLayout;
-    zoneX: number;
-  } | null => {
-    if (gutterW > 0 && localX < gutterW) return null; // over the checkbox gutter
-    let zone: Zone;
-    let cols: Column<T>[];
-    let zl: ZoneLayout;
-    let zoneX: number;
-    if (left.total > 0 && localX < leftBand) {
-      zone = "left";
-      cols = zones.left;
-      zl = left;
-      zoneX = localX - gutterW;
-    } else if (
-      right.total > 0 &&
-      localX >= rightBandStart(viewportW, totalWidth, right.total)
-    ) {
-      zone = "right";
-      cols = zones.right;
-      zl = right;
-      zoneX = localX - rightBandStart(viewportW, totalWidth, right.total);
-    } else {
-      zone = "center";
-      cols = zones.center;
-      zl = center;
-      zoneX = localX - leftBand + scrollLeft;
-    }
-    if (cols.length === 0) return null;
-    return { zone, cols, zl, zoneX };
+  const layoutFor = (zone: Zone): ZoneLayout => ({ left, center, right })[zone];
+
+  const zoneColsFor = (zone: Zone): Column<T>[] => zones[zone];
+
+  // A viewport point relative to the scroller's top-left corner, or null before mount or when the
+  // grid has no columns.
+  const toScrollerPoint = (clientX: number, clientY: number) => {
+    const el = scrollRef.current;
+    if (!el || columnOrder.length === 0) return null;
+    const rect = el.getBoundingClientRect();
+    return { el, x: clientX - rect.left, y: clientY - rect.top };
   };
 
-  // Map a viewport point to a cell. Zone is chosen by `resolveZone`'s screen banding; the header strip
-  // and the gutter return null (not selectable). Only active drags clamp to the grid edges;
-  // clicks in empty space must not resolve to the last cell.
+  // The sticky header covers the first `rowHeight` pixels of the scroller.
+  const isInHeader = (y: number) => y >= 0 && y < rowHeight;
+
+  // Convert a scroller-local x to a zone-local x. Only the center zone scrolls horizontally, so
+  // only it adds `scrollLeft`.
+  const toZoneX = (zone: Zone, x: number, el: HTMLElement): number => {
+    if (zone === "left") return x - gutterW;
+    if (zone === "right")
+      return x - rightBandStart(el.clientWidth, totalWidth, right.total);
+    return x - leftBand + el.scrollLeft;
+  };
+
+  // The zone a scroller-local x falls in. This is the one place that decides the gutter, left,
+  // center, and right bands for every hit test. Returns null over the checkbox gutter and for an
+  // empty zone.
+  const zoneAt = (x: number, el: HTMLElement): ZoneHit<T> | null => {
+    if (gutterW > 0 && x < gutterW) return null;
+    let zone: Zone = "center";
+    if (left.total > 0 && x < leftBand) zone = "left";
+    else if (
+      right.total > 0 &&
+      x >= rightBandStart(el.clientWidth, totalWidth, right.total)
+    )
+      zone = "right";
+    const cols = zoneColsFor(zone);
+    if (cols.length === 0) return null;
+    return { zone, cols, layout: layoutFor(zone), zoneX: toZoneX(zone, x, el) };
+  };
+
+  // The header strip and the gutter aren't cells, so they return null. Only an active drag clamps
+  // to the grid's edges. A click in empty space must not resolve to the last cell.
   const hitTest = (
     clientX: number,
     clientY: number,
     clampToEdges = false
   ): CellCoord | null => {
-    const el = scrollRef.current;
-    if (!el || columnOrder.length === 0 || rows.length === 0) return null;
-    const rect = el.getBoundingClientRect();
+    const point = toScrollerPoint(clientX, clientY);
+    if (!point || rows.length === 0) return null;
+    const { el, x, y } = point;
+    if (y < rowHeight) return null; // over or above the sticky header
 
-    const vpY = clientY - rect.top;
-    const vpX = clientX - rect.left;
-    if (vpY < rowHeight) return null; // over the sticky header
-    const row = Math.floor((vpY - rowHeight + el.scrollTop) / rowHeight);
-    if (
-      !clampToEdges &&
-      (vpX < 0 ||
-        vpX >= el.clientWidth ||
-        vpY >= el.clientHeight ||
-        row < 0 ||
-        row >= rows.length)
-    )
-      return null;
-    const rowIndex = clampNum(row, 0, rows.length - 1);
+    const row = Math.floor((y - rowHeight + el.scrollTop) / rowHeight);
+    const outsideBody =
+      x < 0 ||
+      x >= el.clientWidth ||
+      y >= el.clientHeight ||
+      row < 0 ||
+      row >= rows.length;
+    if (!clampToEdges && outsideBody) return null;
 
-    const r = resolveZone(vpX, el.clientWidth, el.scrollLeft);
-    if (!r) return null;
-    if (!clampToEdges && (r.zoneX < 0 || r.zoneX >= r.zl.total)) return null;
-    const i = colIndexAtX(r.zl.offsets, r.zoneX);
-    if (i < 0) return null;
-    const col = r.cols[i];
-    // Non-selectable columns aren't cell hits (no focus/drag/auto-scroll),
-    // so interactive content inside handles its own clicks with no extra wiring.
+    const hit = zoneAt(x, el);
+    if (!hit) return null;
+    const pastZoneEdge = hit.zoneX < 0 || hit.zoneX >= hit.layout.total;
+    if (!clampToEdges && pastZoneEdge) return null;
+    const col = hit.cols[colIndexAtX(hit.layout.offsets, hit.zoneX)];
+    // A non-selectable column is never a cell hit, so its content handles its own clicks.
     if (!col || !resolveColumnCapabilities(col).selectable) return null;
-    return { rowIndex, columnId: col.id };
+    return { rowIndex: clamp(row, 0, rows.length - 1), columnId: col.id };
   };
 
-  // Non-reorderable columns are excluded from the header drag hit area.
+  // Starting a reorder needs a real, reorderable header. The empty strip after the last column
+  // doesn't count.
   const headerHitTest = (
     clientX: number,
     clientY: number
-  ): { columnId: ColumnId; zone: Zone; sourceIndex: number } | null => {
-    const el = scrollRef.current;
-    if (!el || columnOrder.length === 0) return null;
-    const rect = el.getBoundingClientRect();
-
-    const vpY = clientY - rect.top;
-    if (vpY < 0 || vpY >= rowHeight) return null; // only the header strip
-
-    const localX = clientX - rect.left;
-    if (localX < 0 || localX >= el.clientWidth) return null;
-    const r = resolveZone(localX, el.clientWidth, el.scrollLeft);
-    // Starting a reorder needs a real header, not the empty strip after the last column.
-    if (!r || r.zoneX < 0 || r.zoneX >= r.zl.total) return null;
-    const i = colIndexAtX(r.zl.offsets, r.zoneX);
-    const col = r.cols[i];
+  ): HeaderHit | null => {
+    const point = toScrollerPoint(clientX, clientY);
+    if (!point || !isInHeader(point.y)) return null;
+    const { el, x } = point;
+    if (x < 0 || x >= el.clientWidth) return null;
+    const hit = zoneAt(x, el);
+    if (!hit || hit.zoneX < 0 || hit.zoneX >= hit.layout.total) return null;
+    const sourceIndex = colIndexAtX(hit.layout.offsets, hit.zoneX);
+    const col = hit.cols[sourceIndex];
     if (!col || !resolveColumnCapabilities(col).reorderable) return null;
-    return { columnId: col.id, zone: r.zone, sourceIndex: i };
+    return { columnId: col.id, zone: hit.zone, sourceIndex };
   };
 
-  // A resize boundary belongs to the column on its left. Action and non-resizable columns are
-  // excluded.
+  // A resize boundary belongs to the column on its left. Action and non-resizable columns have no
+  // handle.
   const headerResizeHitTest = (
     clientX: number,
     clientY: number,
     handleWidth = RESIZE_HANDLE_WIDTH
-  ) => {
-    const el = scrollRef.current;
-    if (!el || columnOrder.length === 0) return null;
-    const rect = el.getBoundingClientRect();
+  ): ResizeHandleHit | null => {
+    const point = toScrollerPoint(clientX, clientY);
+    if (!point || !isInHeader(point.y)) return null;
+    const { el, x } = point;
 
-    const vpY = clientY - rect.top;
-    if (vpY < 0 || vpY >= rowHeight) return null; // only the header strip
-
-    const hitInZone = (
+    const handleInZone = (
       zone: Zone,
-      cols: Column<T>[],
-      zl: ZoneLayout,
       zoneX: number
-    ) => {
-      // The pointer can sit just inside the column whose right edge it's near, or just past that
-      // boundary in the next column — so test the column containing zoneX and its left neighbour.
-      const i = colIndexAtX(zl.offsets, zoneX);
-      for (const c of [i, i - 1]) {
-        if (c < 0 || c >= cols.length) continue;
-        const boundaryX = zl.offsets[c] + zl.widths[c];
-        if (Math.abs(zoneX - boundaryX) <= handleWidth) {
-          const col = cols[c];
-          if (!col || !resolveColumnCapabilities(col).resizable) return null;
-          return {
-            columnId: col.id,
-            zone,
-            localIndex: c,
-            startWidth: zl.widths[c],
-            boundaryX,
-          };
-        }
+    ): ResizeHandleHit | null => {
+      const cols = zoneColsFor(zone);
+      const { offsets, widths } = layoutFor(zone);
+      // The pointer can be just inside the column whose right edge it is near, or just past that
+      // edge in the next column. Test the column under the pointer, then its left neighbour.
+      const under = colIndexAtX(offsets, zoneX);
+      for (const index of [under, under - 1]) {
+        if (index < 0 || index >= cols.length) continue;
+        const boundaryX = offsets[index] + widths[index];
+        if (Math.abs(zoneX - boundaryX) > handleWidth) continue;
+        const col = cols[index];
+        if (!col || !resolveColumnCapabilities(col).resizable) return null;
+        return {
+          columnId: col.id,
+          zone,
+          localIndex: index,
+          startWidth: widths[index],
+          boundaryX,
+        };
       }
       return null;
     };
 
-    const localX = clientX - rect.left;
-
-    // Frozen zones render above the scrolling center. At their exact seams `resolveZone` assigns
-    // the point to the zone on the other side, so give the visible boundary first refusal.
-    if (left.total > 0 && Math.abs(localX - leftBand) <= handleWidth) {
-      const hit = hitInZone("left", zones.left, left, localX - gutterW);
+    // Frozen zones render above the scrolling center. Exactly at a seam, `zoneAt` picks the zone
+    // on the far side, so the boundary the user can see gets first refusal.
+    if (left.total > 0 && Math.abs(x - leftBand) <= handleWidth) {
+      const hit = handleInZone("left", toZoneX("left", x, el));
       if (hit) return hit;
     }
-
-    const rightBand = rightBandStart(el.clientWidth, totalWidth, right.total);
+    const rightStart = rightBandStart(el.clientWidth, totalWidth, right.total);
     if (
       right.total > 0 &&
       zones.center.length > 0 &&
-      Math.abs(localX - rightBand) <= handleWidth
+      Math.abs(x - rightStart) <= handleWidth
     ) {
-      const hit = hitInZone(
-        "center",
-        zones.center,
-        center,
-        localX - leftBand + el.scrollLeft
-      );
+      const hit = handleInZone("center", toZoneX("center", x, el));
       if (hit) return hit;
     }
 
-    const r = resolveZone(localX, el.clientWidth, el.scrollLeft);
-    return r ? hitInZone(r.zone, r.cols, r.zl, r.zoneX) : null;
+    const hit = zoneAt(x, el);
+    return hit ? handleInZone(hit.zone, hit.zoneX) : null;
   };
 
-  // The ZoneLayout for a zone (offsets/widths/total) — drives the drop-index geometry.
-  const layoutFor = (zone: Zone) =>
-    zone === "left" ? left : zone === "right" ? right : center;
-
-  // The zone's columns (for barrier detection during a drag).
-  const zoneColsFor = (zone: Zone) =>
-    zone === "left"
-      ? zones.left
-      : zone === "right"
-        ? zones.right
-        : zones.center;
-
-  // A clientX → zone-local x for `zone`, clamped to the zone so a pointer that wanders into another
-  // band pins to the source zone's nearest edge, keeping reorder within the zone.
+  // Clamping keeps a reorder inside its source zone: a pointer that wanders into another band
+  // pins to the source zone's nearest edge.
   const zoneLocalXFor = (zone: Zone, clientX: number): number => {
     const el = scrollRef.current;
     if (!el) return 0;
-    const localX = clientX - el.getBoundingClientRect().left;
-    const z = layoutFor(zone);
-    if (zone === "left") return clampNum(localX - gutterW, 0, z.total);
-    if (zone === "right")
-      return clampNum(
-        localX - rightBandStart(el.clientWidth, totalWidth, right.total),
-        0,
-        z.total
-      );
-    return clampNum(localX - leftBand + el.scrollLeft, 0, z.total);
+    const x = clientX - el.getBoundingClientRect().left;
+    return clamp(toZoneX(zone, x, el), 0, layoutFor(zone).total);
   };
 
-  // Scroll a cell fully into view, accounting for the pinned chrome the virtualizer can't see:
-  // the sticky header (top `rowHeight`) and the gutter + frozen bands (left/right). Setting
-  // scrollTop/scrollLeft drives the virtualizer, which re-renders the windowed body.
+  // The virtualizer can't see the pinned chrome (sticky header, gutter, frozen bands), so
+  // `scrollOffsetsForCell` accounts for it. Writing the scroll offsets drives the virtualizer.
   const scrollCellIntoView = (cell: CellCoord) => {
     const el = scrollRef.current;
     if (!el) return;
-
     const next = scrollOffsetsForCell(cell, layout.geom, {
       scrollLeft: el.scrollLeft,
       scrollTop: el.scrollTop,

@@ -6,9 +6,9 @@ const BAR_RADIUS = 4; // corner radius (px) of each row's skeleton bar
 const CAP_W = BAR_RADIUS; // width of the rounded end-cap tiles (just enough to hold one corner)
 const MID_W = 8; // width of the repeating middle-fill tile
 
-// Build a one-row-tall alpha mask tile from inner <rect> markup. Repeated at NATURAL size (never
-// `mask-size`-scaled), so the 2px corners stay crisp and there's no giant tile to rasterize.
-// The svg viewport (width) clips the rect to just the slice this tile contributes.
+// Build a one-row-tall alpha mask tile from inner <rect> markup. Tiles repeat at their natural
+// size and are never scaled with `mask-size`, so the corners stay crisp and there is no large tile
+// to rasterize. The SVG's width clips the rect to the slice this tile contributes.
 function tile(width: number, rowHeight: number, rect: string): string {
   const svg =
     `<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${rowHeight}'>` +
@@ -26,14 +26,14 @@ export const EmptyRowsLayer = memo(function EmptyRowsLayer({
   const y = Math.round((rowHeight - h) / 2);
   const r = BAR_RADIUS;
 
-  // Left cap: a rounded rect pushed right so only its LEFT corners fall inside the CAP_W viewport;
-  // the cut right edge is full bar-height, butting seamlessly against the middle fill.
+  // Left cap: a rounded rect wider than the tile, so only its left corners fall inside. The cut
+  // right edge is the full bar height and meets the middle fill with no seam.
   const leftCap = tile(
     CAP_W,
     rowHeight,
     `<rect x='0' y='${y}' width='${CAP_W + r}' height='${h}' rx='${r}' ry='${r}' fill='white'/>`
   );
-  // Right cap: pushed left so only its RIGHT corners fall inside the viewport (mirror of the above).
+  // Right cap: the mirror image, shifted left so only its right corners fall inside.
   const rightCap = tile(
     CAP_W,
     rowHeight,

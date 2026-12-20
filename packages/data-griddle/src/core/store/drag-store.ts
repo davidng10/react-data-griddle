@@ -34,12 +34,11 @@ export interface DragStore {
     indicatorX: number;
   }) => void;
   /**
-   * Move the drop target as the pointer moves. No-op while idle; skips the `set` (so the overlay
-   * doesn't re-render) when the index + indicator are unchanged — mirrors `extendDrag`'s same-cell
-   * guard.
+   * Move the drop target as the pointer moves. Does nothing while idle. An unchanged index and
+   * indicator skip the update, so the overlay doesn't re-render.
    */
   updateTarget: (targetIndex: number, indicatorX: number) => void;
-  /** End the drag (drop or cancel) -> idle. */
+  /** End the drag, on a drop or a cancel. */
   end: () => void;
 }
 

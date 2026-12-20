@@ -1,11 +1,21 @@
-import { stepCoord } from "../core/selection/geometry";
-import { ARROW_DIR } from "../internal/layout";
+import { firstSelectableCell, stepCoord } from "../core/selection/geometry";
+import { clamp } from "../internal/clamp";
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { Direction } from "../core/selection/geometry";
 import type { EditStore } from "../core/store/edit-store";
 import type { GridStore } from "../core/store/grid-store";
 import type { CellCoord } from "../core/types";
 import type { GridLayout } from "./useGridLayout";
+
+const ARROW_DIRECTION: Record<string, Direction> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+
+const PAGING_KEYS = ["Home", "End", "PageUp", "PageDown"];
 
 // Handles keyboard navigation and edit triggers without subscribing the cell body to either store.
 export function useGridKeyboard<T>(args: {
@@ -16,14 +26,48 @@ export function useGridKeyboard<T>(args: {
   scrollCellIntoView: (cell: CellCoord) => void;
 }): { onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void } {
   const { store, editStore, layout, beginEdit, scrollCellIntoView } = args;
-  const { columnOrder, placementMap, geom } = layout;
+  const { columnOrder, geom } = layout;
+
+  // Shift extends the range to the target; otherwise the target becomes the only focused cell.
+  const moveTo = (next: CellCoord, extend: boolean) => {
+    if (extend) store.extendTo(next);
+    else store.focusCell(next);
+    scrollCellIntoView(next);
+  };
+
+  // Home and End move along the row, and with Ctrl or Cmd also jump to the first or last row.
+  // PageUp and PageDown move by one viewport of rows, less one row of overlap.
+  const pagingTarget = (
+    focused: CellCoord,
+    e: ReactKeyboardEvent<HTMLDivElement>
+  ): CellCoord => {
+    if (e.key === "Home" || e.key === "End") {
+      const toStart = e.key === "Home";
+      const next = stepCoord(focused, toStart ? "left" : "right", geom, true);
+      return e.ctrlKey || e.metaKey
+        ? { ...next, rowIndex: toStart ? 0 : geom.rowCount - 1 }
+        : next;
+    }
+    const page = Math.max(
+      1,
+      Math.floor(e.currentTarget.clientHeight / geom.rowHeight) - 1
+    );
+    return {
+      ...focused,
+      rowIndex: clamp(
+        focused.rowIndex + (e.key === "PageDown" ? page : -page),
+        0,
+        geom.rowCount - 1
+      ),
+    };
+  };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.target !== e.currentTarget) return;
     if (geom.rowCount === 0) return;
-    // While an editor is open it owns the keyboard (it's focused inside the body portal, so its
-    // keydowns don't even reach here — this is a belt-and-braces guard).
+    // An open editor is focused inside the body portal, so its keydowns shouldn't reach this
+    // handler. This guard covers the case where one does.
     if (editStore.getSnapshot().status !== "idle") return;
 
     if (e.key === "Escape") {
@@ -33,79 +77,42 @@ export function useGridKeyboard<T>(args: {
 
     const focused = store.getSnapshot().focusedCell;
     if (focused) {
-      // Enter / F2 open the editor; a printable key opens it and replaces the value.
       if (e.key === "Enter" || e.key === "F2") {
         e.preventDefault();
         beginEdit(focused);
         return;
       }
 
+      // A printable key opens the editor and replaces the value with that character.
       const isPrintableChar = e.key.length === 1;
-
       if (isPrintableChar && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        // Only swallow the key if it actually opened an editor. On a non-editable cell
-        // beginEdit no-ops, so an unconditional preventDefault would eat the key's native
-        // behavior (e.g. Space scrolling) for nothing.
+        // Swallow the key only if it opened an editor. On a non-editable cell `beginEdit` does
+        // nothing, and the key keeps its native behavior, such as Space scrolling.
         if (beginEdit(focused, e.key)) e.preventDefault();
+        return;
+      }
+
+      if (PAGING_KEYS.includes(e.key)) {
+        e.preventDefault();
+        moveTo(pagingTarget(focused, e), e.shiftKey);
         return;
       }
     }
 
-    if (focused && ["Home", "End", "PageUp", "PageDown"].includes(e.key)) {
-      e.preventDefault();
-      let next: CellCoord;
-      if (e.key === "Home" || e.key === "End") {
-        next = stepCoord(
-          focused,
-          e.key === "Home" ? "left" : "right",
-          geom,
-          true
-        );
-        if (e.ctrlKey || e.metaKey)
-          next = {
-            ...next,
-            rowIndex: e.key === "Home" ? 0 : geom.rowCount - 1,
-          };
-      } else {
-        const page = Math.max(
-          1,
-          Math.floor(e.currentTarget.clientHeight / geom.rowHeight) - 1
-        );
-        next = {
-          ...focused,
-          rowIndex: Math.max(
-            0,
-            Math.min(
-              geom.rowCount - 1,
-              focused.rowIndex + (e.key === "PageDown" ? page : -page)
-            )
-          ),
-        };
-      }
-      if (e.shiftKey) store.extendTo(next);
-      else store.focusCell(next);
-      scrollCellIntoView(next);
-      return;
-    }
-    const dir = ARROW_DIR[e.key];
-    if (!dir || columnOrder.length === 0) return;
+    const direction = ARROW_DIRECTION[e.key];
+    if (!direction || columnOrder.length === 0) return;
     e.preventDefault();
 
     if (!focused) {
-      // First arrow just lands focus on the origin cell — the first SELECTABLE column.
-      const firstSelectable = columnOrder.find(
-        (id) => placementMap.get(id)?.selectable !== false
-      );
-      if (!firstSelectable) return;
-      const origin: CellCoord = { rowIndex: 0, columnId: firstSelectable };
-      store.focusCell(origin);
-      scrollCellIntoView(origin);
+      // With nothing focused, the first arrow key lands on the first selectable cell.
+      const origin = firstSelectableCell(geom);
+      if (origin) moveTo(origin, false);
       return;
     }
-    const next = stepCoord(focused, dir, geom, e.metaKey || e.ctrlKey);
-    if (e.shiftKey) store.extendTo(next);
-    else store.focusCell(next);
-    scrollCellIntoView(next);
+    moveTo(
+      stepCoord(focused, direction, geom, e.metaKey || e.ctrlKey),
+      e.shiftKey
+    );
   };
 
   return { onKeyDown };

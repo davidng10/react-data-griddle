@@ -1,5 +1,7 @@
 // Pure geometry for keyboard navigation, selection overlays, and column reordering.
 
+import { clamp } from "../../internal/clamp";
+
 import type { CellCoord, ColumnId } from "../types/ids";
 import type { CellRange } from "../types/selection";
 
@@ -9,7 +11,7 @@ export type Direction = "up" | "down" | "left" | "right";
 /** Where a column sits, in its own zone's local coordinate space. */
 export interface ColumnPlacement {
   zone: Zone;
-  /** Cumulative x offset within the zone — matches the cell's `translateX`. */
+  /** Cumulative x offset within the zone. Matches the cell's `translateX`. */
   offset: number;
   width: number;
   /** Index in the visual column order: `[...left, ...center, ...right]`. */
@@ -41,8 +43,14 @@ const ZONE_ORDER: Zone[] = ["left", "center", "right"];
 const WALL_WIDTH = 1;
 export const FROZEN_DIVIDER_WIDTH = 1;
 
-const clamp = (n: number, lo: number, hi: number) =>
-  Math.max(lo, Math.min(hi, n));
+/** The cell that receives focus when nothing is focused yet, or null if there is none. */
+export function firstSelectableCell(geom: GridGeometry): CellCoord | null {
+  if (geom.rowCount === 0) return null;
+  const columnId = geom.columnOrder.find(
+    (id) => geom.placement(id)?.selectable !== false
+  );
+  return columnId == null ? null : { rowIndex: 0, columnId };
+}
 
 /** Next focused cell after an arrow key. `toEdge` jumps to the grid edge. */
 export function stepCoord(
@@ -93,9 +101,10 @@ export function stepCoord(
 }
 
 /**
- * The 1–4 overlay rectangles for a range. Each zone is a contiguous block of the visual order
- * and the selected columns are a contiguous visual run, so a zone's selected columns are
- * themselves contiguous — one rectangle each, from the min offset to the max (offset + width).
+ * The overlay rectangles for a range, at most one per zone. Each zone is a contiguous block of
+ * the visual order and the selected columns are a contiguous visual run, so a zone's selected
+ * columns are contiguous too. Its rectangle runs from the smallest offset to the largest
+ * offset plus width.
  */
 export function rangeToZoneRects(
   range: CellRange,
@@ -214,7 +223,7 @@ export interface ViewportInfo {
   clientHeight: number;
   /** Checkbox gutter width (0 if disabled). */
   gutterW: number;
-  /** `gutterW + left.total` — where the center content begins. */
+  /** Where the center content begins: `gutterW + left.total`. */
   leftBand: number;
   /** Right frozen zone total width. */
   rightTotal: number;
@@ -229,13 +238,13 @@ export function rightBandStart(
   return Math.min(clientWidth, contentWidth) - rightTotal;
 }
 
-/** A cell rectangle in VIEWPORT coords (relative to the scroll box's top-left). */
+/** A cell rectangle in viewport coordinates, relative to the scroll box's top-left corner. */
 export interface ViewportRect {
   x: number;
   y: number;
   width: number;
   height: number;
-  /** True when the cell overlaps the usable (un-pinned) viewport — used to clamp/hide the editor. */
+  /** Whether the cell overlaps the unpinned part of the viewport. */
   visible: boolean;
 }
 
@@ -396,8 +405,8 @@ export function reorderWithinZone(
   if (from < 0) return columnOrder;
 
   let to = clamp(toIndex, 0, slice.length);
-  if (to > from) to -= 1; // removing the source shifts everything after it left by one
-  if (to === from) return columnOrder; // no-op — drop onto self
+  if (to > from) to -= 1; // Removing the source shifts everything after it left by one.
+  if (to === from) return columnOrder; // Dropped onto its own position.
 
   slice.splice(from, 1);
   slice.splice(to, 0, fromId);

@@ -19,14 +19,30 @@ export interface EditStore {
   setDraft: (next: unknown) => void;
   /** Clear a validation error after corrective revalidation accepts the current draft. */
   clearError: () => void;
-  /** editing | error -> submitting (commit in flight). Keeps cell + draft. */
+  /** Mark a commit as in flight. Keeps the cell and the draft. */
   submitting: () => void;
-  /** Commit resolved -> close the editor. */
+  /** Close the editor after an accepted commit. */
   succeed: () => void;
-  /** Commit rejected -> error, keeping cell + draft so the user can retry or edit. */
+  /** Show an error, keeping the cell and the draft so the user can fix the value or retry. */
   fail: (error: unknown) => void;
-  /** Abandon the edit (Escape) -> idle. */
+  /** Abandon the edit and close the editor. */
   cancel: () => void;
+}
+
+/**
+ * The cell an open editor is on, at its row's current index.
+ *
+ * An edit records its row id, so the editor follows the row through a refetch or reorder. Returns
+ * null when no editor is open or the row is no longer in `rowIndexById`.
+ */
+export function activeEditCell(
+  state: EditState,
+  rowIndexById: ReadonlyMap<RowId, number>
+): CellCoord | null {
+  if (state.status === "idle") return null;
+  if (state.rowId == null) return state.cell;
+  const rowIndex = rowIndexById.get(state.rowId);
+  return rowIndex == null ? null : { ...state.cell, rowIndex };
 }
 
 export function createEditStore(): EditStore {
