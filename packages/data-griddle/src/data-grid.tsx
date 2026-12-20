@@ -1,24 +1,16 @@
 "use client";
 
 import { inertAttribute } from "./internal/inert";
-import { useIsomorphicLayoutEffect as useLayoutEffect } from "./internal/use-isomorphic-layout-effect";
 
 import "./internal/grid.css";
 
-import {
-  forwardRef,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { forwardRef, useId, useMemo, useRef, useState } from "react";
 
 import { GridAccessibility } from "./components/GridAccessibility";
 import { GridStatusLayer } from "./components/GridStatusLayer";
 import { GridZone } from "./components/GridZone";
 import { RowGutter } from "./components/RowGutter";
+import { firstSelectableCell } from "./core/selection/geometry";
 import { createDragStore } from "./core/store/drag-store";
 import { createEditStore } from "./core/store/edit-store";
 import { createGridStore } from "./core/store/grid-store";
@@ -27,65 +19,66 @@ import { createResizeStore } from "./core/store/resize-store";
 import { EditorPortal } from "./editors/EditorPortal";
 import { useCellEditing } from "./hooks/useCellEditing";
 import { useColumnDrag } from "./hooks/useColumnDrag";
+import { useColumnOrder } from "./hooks/useColumnOrder";
 import { useColumnResize } from "./hooks/useColumnResize";
+import { useColumnWidths } from "./hooks/useColumnWidths";
 import { useDragSelect } from "./hooks/useDragSelect";
+import { useFocusCellHandle } from "./hooks/useFocusCellHandle";
 import { useGridGeometryHelpers } from "./hooks/useGridGeometryHelpers";
 import { useGridKeyboard } from "./hooks/useGridKeyboard";
 import { useGridLayout } from "./hooks/useGridLayout";
+import { usePointerGestures } from "./hooks/usePointerGestures";
+import { useSelectionSync } from "./hooks/useSelectionSync";
 import { classNames } from "./internal/class-names";
-import { resolveColumnCapabilities } from "./internal/column-capabilities";
 import {
   DEFAULT_OVERSCAN_COLS,
   DEFAULT_OVERSCAN_ROWS,
   DEFAULT_ROW_HEIGHT,
 } from "./internal/constants";
-import { composePointerGestures } from "./internal/pointer-gestures";
+import { placeColumns } from "./internal/placed-columns";
 
 import type {
+  FocusEvent,
   ForwardedRef,
+  KeyboardEvent,
   ReactElement,
   RefAttributes,
   SyntheticEvent,
 } from "react";
-import type { PlacedCol } from "./components/GridZone";
-import type {
-  CellCoord,
-  ColumnId,
-  DataGridHandle,
-  DataGridProps,
-  RowId,
-} from "./core/types";
+import type { DataGridHandle, DataGridProps } from "./core/types";
 
 export type { DataGridProps } from "./core/types";
 
 const EMPTY_ROWS: readonly never[] = [];
 
-// DOM-rendered grid shell. Rows and center columns are virtualized; frozen zones use sticky
-// positioning. Selection and interaction overlays subscribe to external stores so pointer moves
-// do not re-render the windowed cells.
+const blockEvent = (event: SyntheticEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
 
-const sameSet = <T,>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
-  a.size === b.size && [...a].every((value) => b.has(value));
+// Spread on the frame while loading. The scroller is `inert`, but the editor portal lives in
+// `document.body` and its React events still bubble here, so they are stopped in the capture
+// phase. Tab is let through so focus can leave the grid.
+const LOADING_GUARDS = {
+  onClickCapture: blockEvent,
+  onDoubleClickCapture: blockEvent,
+  onPointerDownCapture: blockEvent,
+  onPointerMoveCapture: blockEvent,
+  onPointerUpCapture: blockEvent,
+  onBlurCapture: blockEvent,
+  onKeyDownCapture: (event: KeyboardEvent) => {
+    if (event.key !== "Tab") blockEvent(event);
+  },
+};
 
-const sameCell = (a: CellCoord | null, b: CellCoord | null) =>
-  a === b ||
-  (a != null &&
-    b != null &&
-    a.rowIndex === b.rowIndex &&
-    a.columnId === b.columnId);
-
-function reconcileColumnOrder(
-  order: readonly ColumnId[],
-  columns: readonly { id: ColumnId }[]
-): ColumnId[] {
-  const available = new Set(columns.map((column) => column.id));
-  const next = order.filter((id) => available.delete(id));
-  for (const column of columns) {
-    if (available.delete(column.id)) next.push(column.id);
-  }
-  return next;
-}
-
+// The grid shell. It owns the DOM frame and the stores, and wires the hooks together. The
+// behaviour lives in the hooks and components it calls.
+//
+// The shell writes to the stores but never subscribes to them. Only overlays and controls
+// subscribe, so pointer moves, drafts, and selection changes don't re-render the windowed cells.
+//
+// Hook order matters where noted: layout effects run in call order. See "Shell composition" in
+// INTERNALS.md before reordering.
 function DataGridInner<T>(
   props: DataGridProps<T>,
   ref: ForwardedRef<DataGridHandle>
@@ -114,7 +107,7 @@ function DataGridInner<T>(
     defaultColumnOrder,
     onColumnOrderChange,
     resizable: resizableProp = true,
-    columnWidths,
+    columnWidths: columnWidthsProp,
     defaultColumnWidths,
     onColumnWidthsChange,
     onCellCommit,
@@ -126,6 +119,8 @@ function DataGridInner<T>(
     "aria-labelledby": ariaLabelledBy,
   } = props;
 
+  // `rows` is null or undefined until the first result arrives. Everything below works on an
+  // array, and `hasResult` tells the status layer whether to show skeletons or the empty content.
   const hasResult = suppliedRows != null;
   const rows = suppliedRows ?? EMPTY_ROWS;
 
@@ -140,43 +135,19 @@ function DataGridInner<T>(
   const [dragStore] = useState(() => createDragStore());
   const [resizeStore] = useState(() => createResizeStore());
 
-  const orderControlled = columnOrderProp !== undefined;
-  const [internalOrder, setInternalOrder] = useState<ColumnId[]>(() =>
-    reconcileColumnOrder(
-      defaultColumnOrder ?? columns.map((column) => column.id),
-      columns
-    )
-  );
-  const resolvedOrder = useMemo(
-    () =>
-      orderControlled
-        ? columnOrderProp
-        : reconcileColumnOrder(internalOrder, columns),
-    [orderControlled, columnOrderProp, internalOrder, columns]
-  );
-  const reorderable =
-    !loading &&
-    reorderableProp &&
-    (!orderControlled || onColumnOrderChange != null);
-  const commitOrder = (next: readonly ColumnId[]) => {
-    if (!orderControlled) setInternalOrder([...next]);
-    onColumnOrderChange?.(next);
-  };
-
-  const widthsControlled = columnWidths !== undefined;
-  const [internalWidths, setInternalWidths] = useState<
-    Record<ColumnId, number>
-  >(() => ({ ...defaultColumnWidths }));
-  const resolvedWidths = widthsControlled ? columnWidths : internalWidths;
-  const resizeEnabled =
-    !loading &&
-    resizableProp &&
-    (!widthsControlled || onColumnWidthsChange != null);
-  const commitResize = (columnId: ColumnId, width: number) => {
-    const next = { ...resolvedWidths, [columnId]: width };
-    if (!widthsControlled) setInternalWidths(next);
-    onColumnWidthsChange?.(next);
-  };
+  const { columnOrder, reorderable, commitOrder } = useColumnOrder({
+    columns,
+    columnOrder: columnOrderProp,
+    defaultColumnOrder,
+    onColumnOrderChange,
+    enabled: !loading && reorderableProp,
+  });
+  const { columnWidths, resizable, commitWidth } = useColumnWidths({
+    columnWidths: columnWidthsProp,
+    defaultColumnWidths,
+    onColumnWidthsChange,
+    enabled: !loading && resizableProp,
+  });
 
   const rowIds = useMemo(
     () => rows.map((row, index) => getRowId(row, index)),
@@ -186,16 +157,12 @@ function DataGridInner<T>(
     () => new Map(rowIds.map((rowId, index) => [rowId, index])),
     [rowIds]
   );
-  const columnIds = useMemo(
-    () => new Set(columns.map((column) => column.id)),
-    [columns]
-  );
 
-  // Layout owns pure geometry derivation and both virtualizers.
+  // Pure geometry and both virtualizers.
   const layout = useGridLayout({
     columns,
-    columnOrder: resolvedOrder,
-    widthOverrides: resolvedWidths,
+    columnOrder,
+    widthOverrides: columnWidths,
     rows,
     rowHeight,
     overscanRows,
@@ -204,74 +171,29 @@ function DataGridInner<T>(
     scrollRef,
   });
   const {
-    zones,
     left,
     center,
     right,
     gutterW,
     leftBand,
-    centerScrollMargin,
     totalWidth,
     geom,
     vRows,
-    vCols,
     totalHeight,
   } = layout;
 
-  // Forward store changes without subscribing the windowed body through React state.
-  useLayoutEffect(() => {
-    if (!onSelectionChange) return;
-    return store.subscribe(() => onSelectionChange(store.getSnapshot()));
-  }, [store, onSelectionChange]);
+  const { selectRows, rowSelectionReadOnly } = useSelectionSync({
+    store,
+    loading,
+    rowIds,
+    rowIndexById,
+    columns,
+    selectedRowIds,
+    onSelectedRowIdsChange,
+    onSelectionChange,
+  });
 
-  // Reconcile stable row identities and column ids without putting selection on the cell render
-  // path. Row reordering preserves focus/range; removed rows or columns clear invalid coordinates.
-  const previousRowIdsRef = useRef<readonly RowId[]>(rowIds);
-  useLayoutEffect(() => {
-    const previousRowIds = previousRowIdsRef.current;
-    const current = store.getSnapshot();
-    const mapCell = (cell: CellCoord | null): CellCoord | null => {
-      if (cell == null || !columnIds.has(cell.columnId)) return null;
-      const rowId = previousRowIds[cell.rowIndex];
-      const rowIndex = rowId == null ? undefined : rowIndexById.get(rowId);
-      return rowIndex == null ? null : { rowIndex, columnId: cell.columnId };
-    };
-    const focusedCell = mapCell(current.focusedCell);
-    const anchor = current.range ? mapCell(current.range.anchor) : null;
-    const focus = current.range ? mapCell(current.range.focus) : null;
-    const range = anchor && focus ? { anchor, focus } : null;
-    const sourceRows = selectedRowIds ?? current.selectedRows;
-    const selectedRows = new Set(
-      [...sourceRows].filter((rowId) => rowIndexById.has(rowId))
-    );
-    if (
-      !sameCell(focusedCell, current.focusedCell) ||
-      !sameCell(range?.anchor ?? null, current.range?.anchor ?? null) ||
-      !sameCell(range?.focus ?? null, current.range?.focus ?? null) ||
-      !sameSet(selectedRows, current.selectedRows)
-    ) {
-      store.setSelection({ focusedCell, range, selectedRows });
-    }
-    previousRowIdsRef.current = rowIds;
-  }, [columnIds, rowIds, rowIndexById, selectedRowIds, store]);
-
-  const updateSelectedRows = (next: ReadonlySet<RowId>) => {
-    if (loading) return;
-    const selectedRows = new Set(
-      [...next].filter((rowId) => rowIndexById.has(rowId))
-    );
-    onSelectedRowIdsChange?.(selectedRows);
-    if (selectedRowIds === undefined) {
-      store.setSelectedRows(selectedRows);
-    } else {
-      onSelectionChange?.({ ...store.getSnapshot(), selectedRows });
-    }
-  };
-  const rowSelectionReadOnly =
-    selectedRowIds !== undefined && onSelectedRowIdsChange == null;
-
-  // Live-DOM geometry readers (hit-testing, per-zone layout, scroll-into-view) shared by the
-  // interaction hooks below.
+  // Hit testing, zone coordinates, and scroll-into-view, read from the live DOM.
   const helpers = useGridGeometryHelpers({
     scrollRef,
     layout,
@@ -280,16 +202,7 @@ function DataGridInner<T>(
   });
   const { scrollCellIntoView } = helpers;
 
-  // Only EditorPortal subscribes to edit state.
-
-  const {
-    beginEdit,
-    setDraft,
-    cancelEdit,
-    commitCell,
-    commitImplicit,
-    commitAndMove,
-  } = useCellEditing({
+  const editing = useCellEditing({
     loading,
     store,
     editStore,
@@ -306,7 +219,14 @@ function DataGridInner<T>(
     scrollCellIntoView,
   });
 
-  // Column drag and cell selection are mutually exclusive; header drag gets first refusal.
+  // The three pointer gestures. `usePointerGestures` offers each press to them in this order.
+  const colResize = useColumnResize({
+    enabled: resizable,
+    resizeStore,
+    scrollRef,
+    helpers,
+    onCommit: commitWidth,
+  });
   const colDrag = useColumnDrag({
     gridId,
     reorderable,
@@ -316,199 +236,77 @@ function DataGridInner<T>(
     helpers,
     onColumnOrderChange: commitOrder,
   });
-  // Resize gets first refusal because its narrow hit area overlaps the header drag area.
-  const colResize = useColumnResize({
-    enabled: resizeEnabled,
-    resizeStore,
-    scrollRef,
-    helpers,
-    onCommit: commitResize,
-  });
   const dragSel = useDragSelect({
     store,
     scrollRef,
     layout,
     rowHeight,
     helpers,
-    beginEdit,
+    beginEdit: editing.beginEdit,
   });
 
-  // Refresh commands after reconciliation, before exposing the handle or running parent layout
-  // effects. Updating only at commit keeps interrupted renders out of imperative commands.
-  const focusCellRef = useRef<DataGridHandle["focusCell"] | null>(null);
-  useLayoutEffect(() => {
-    focusCellRef.current = ({ rowId, columnId }) => {
-      const rowIndex = rowIndexById.get(rowId);
-      if (rowIndex === undefined) return { ok: false, reason: "row-not-found" };
-      const column = columns.find((candidate) => candidate.id === columnId);
-      if (!column) return { ok: false, reason: "column-not-found" };
-      if (!resolveColumnCapabilities(column).selectable)
-        return { ok: false, reason: "not-selectable" };
-      if (
-        loading ||
-        editStore.getSnapshot().status !== "idle" ||
-        colResize.isActive() ||
-        colDrag.isActive() ||
-        dragSel.isActive()
-      )
-        return { ok: false, reason: "busy" };
-      const cell = { rowIndex, columnId };
-      store.focusCell(cell);
-      scrollRef.current?.focus({ preventScroll: true });
-      scrollCellIntoView(cell);
-      return { ok: true };
-    };
+  // Must come after `useSelectionSync`, so the selection is reconciled before the handle can be
+  // called from a parent's layout effect.
+  useFocusCellHandle(ref, {
+    loading,
+    columns,
+    rowIndexById,
+    store,
+    editStore,
+    scrollRef,
+    scrollCellIntoView,
+    isGestureActive: () =>
+      colResize.isActive() || colDrag.isActive() || dragSel.isActive(),
   });
-  // A stable handle lets callback refs store it in state without a render/ref-update loop.
-  useImperativeHandle(
-    ref,
-    () => ({ focusCell: (target) => focusCellRef.current!(target) }),
-    []
-  );
 
-  // Earlier gestures get first refusal; all gestures clean up after lost pointer capture.
-  const { onPointerDown, onPointerMove, onPointerUp } = composePointerGestures([
-    colResize,
-    colDrag,
-    dragSel,
-  ]);
+  const { scrollerHandlers, cancelGestures, isPointerDown } =
+    usePointerGestures({
+      scrollRef,
+      loading,
+      colResize,
+      colDrag,
+      dragSel,
+      rowIds,
+      columns,
+      columnOrder,
+      columnWidths,
+      resizable,
+      reorderable,
+      rowHeight,
+    });
 
-  const { onKeyDown } = useGridKeyboard({
+  const keyboard = useGridKeyboard({
     store,
     editStore,
     layout,
-    beginEdit,
+    beginEdit: editing.beginEdit,
     scrollCellIntoView,
   });
 
-  const capturedPointerRef = useRef<number | null>(null);
-  const cancelGestures = () => {
-    colResize.cancel();
-    colDrag.onLostPointerCapture();
-    dragSel.onLostPointerCapture();
-    const pointer = capturedPointerRef.current;
-    capturedPointerRef.current = null;
-    if (pointer != null && scrollRef.current?.hasPointerCapture(pointer))
-      scrollRef.current.releasePointerCapture(pointer);
-  };
-  const cancelGesturesRef = useRef(cancelGestures);
-  const resetTouchTapRef = useRef(dragSel.resetTouchTap);
-  useLayoutEffect(() => {
-    cancelGesturesRef.current = cancelGestures;
-    resetTouchTapRef.current = dragSel.resetTouchTap;
-  });
-  const gestureInputs = useRef({
-    rowIds,
-    columns,
-    resolvedOrder,
-    resolvedWidths,
-    resizeEnabled,
-    reorderable,
-    rowHeight,
-  });
-  useLayoutEffect(() => {
-    const previous = gestureInputs.current;
-    gestureInputs.current = {
-      rowIds,
-      columns,
-      resolvedOrder,
-      resolvedWidths,
-      resizeEnabled,
-      reorderable,
-      rowHeight,
-    };
-    if (
-      !loading &&
-      (previous.rowIds === rowIds ||
-        (previous.rowIds.length === rowIds.length &&
-          previous.rowIds.every((id, index) => id === rowIds[index]))) &&
-      previous.columns === columns &&
-      previous.resolvedOrder === resolvedOrder &&
-      previous.resolvedWidths === resolvedWidths &&
-      previous.resizeEnabled === resizeEnabled &&
-      previous.reorderable === reorderable &&
-      previous.rowHeight === rowHeight
-    )
+  // When focus enters the scroller itself (Tab or a programmatic focus, not a pointer press),
+  // bring the focused cell into view, or focus the first selectable cell if there isn't one.
+  const onScrollerFocus = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (loading || rows.length === 0 || isPointerDown()) return;
+    const focused = store.getSnapshot().focusedCell;
+    if (focused) {
+      scrollCellIntoView(focused);
       return;
-    cancelGesturesRef.current();
-  }, [
-    loading,
-    rowIds,
-    columns,
-    resolvedOrder,
-    resolvedWidths,
-    resizeEnabled,
-    reorderable,
-    rowHeight,
-  ]);
-
-  // A second contact anywhere (including the gutter or outside the frame) aborts manipulation.
-  useEffect(() => {
-    const onAdditionalPointer = (event: PointerEvent) => {
-      if (
-        capturedPointerRef.current != null &&
-        event.pointerId !== capturedPointerRef.current
-      ) {
-        cancelGesturesRef.current();
-      } else if (
-        event.target instanceof Node &&
-        !scrollRef.current?.contains(event.target)
-      ) {
-        resetTouchTapRef.current();
-      }
-    };
-    const onBlur = () => {
-      cancelGesturesRef.current();
-    };
-    document.addEventListener("pointerdown", onAdditionalPointer, true);
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("resize", onBlur);
-    return () => {
-      document.removeEventListener("pointerdown", onAdditionalPointer, true);
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("resize", onBlur);
-    };
-  }, []);
-
-  const blockWhileLoading = (event: SyntheticEvent) => {
-    if (!loading) return;
-    event.preventDefault();
-    event.stopPropagation();
+    }
+    const first = firstSelectableCell(geom);
+    if (first) {
+      store.focusCell(first);
+      scrollCellIntoView(first);
+    }
   };
 
-  const rowIdAt = (index: number) => rowIds[index];
+  const onScrollerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    dragSel.resetTouchTap();
+    if (event.key === "Escape") cancelGestures();
+    keyboard.onKeyDown(event);
+  };
 
-  // Frozen zones render every column; the center list contains only virtualized columns. Folding the
-  // scroll margin into `x` keeps GridZone independent of virtualization.
-  const leftPlaced: PlacedCol<T>[] = zones.left.map((col, i) => ({
-    col,
-    x: left.offsets[i],
-    width: left.widths[i],
-    columnIndex: layout.placementMap.get(col.id)?.visualIndex ?? i,
-    resizeFromLeft:
-      i > 0 && resolveColumnCapabilities(zones.left[i - 1]).resizable,
-  }));
-  const rightPlaced: PlacedCol<T>[] = zones.right.map((col, i) => ({
-    col,
-    x: right.offsets[i],
-    width: right.widths[i],
-    columnIndex: layout.placementMap.get(col.id)?.visualIndex ?? i,
-    resizeFromLeft:
-      i > 0 && resolveColumnCapabilities(zones.right[i - 1]).resizable,
-  }));
-  const centerPlaced: PlacedCol<T>[] = vCols.map((vc) => ({
-    col: zones.center[vc.index],
-    x: vc.start - centerScrollMargin,
-    width: vc.size,
-    columnIndex:
-      layout.placementMap.get(zones.center[vc.index].id)?.visualIndex ??
-      vc.index,
-    resizeFromLeft:
-      vc.index > 0
-        ? resolveColumnCapabilities(zones.center[vc.index - 1]).resizable
-        : leftPlaced.length > 0 &&
-          resolveColumnCapabilities(leftPlaced.at(-1)!.col).resizable,
-  }));
+  const placed = placeColumns(layout);
 
   const zoneProps = {
     gridId,
@@ -519,7 +317,7 @@ function DataGridInner<T>(
     rows,
     getRowId,
     reorderable,
-    resizeEnabled,
+    resizeEnabled: resizable,
     store,
     editStore,
     dragStore,
@@ -529,23 +327,16 @@ function DataGridInner<T>(
     rowIndexById,
   };
 
-  // Flex places the right zone at the content edge required by `sticky; right: 0`. Sticky zones and
-  // headers then follow the native scroll without JavaScript synchronization.
+  // Flex puts the right zone at the content edge, which `position: sticky; right: 0` needs.
+  // Sticky zones and headers then follow the native scroll with no JavaScript synchronization.
   return (
     <div
       ref={frameRef}
       id={id}
       className={classNames("dgr-root", className)}
       data-grid-frame=""
-      onClickCapture={blockWhileLoading}
-      onDoubleClickCapture={blockWhileLoading}
-      onPointerDownCapture={blockWhileLoading}
-      onPointerMoveCapture={blockWhileLoading}
-      onPointerUpCapture={blockWhileLoading}
-      onBlurCapture={blockWhileLoading}
-      onKeyDownCapture={(event) => {
-        if (event.key !== "Tab") blockWhileLoading(event);
-      }}
+      {...(loading ? LOADING_GUARDS : undefined)}
+      // These three come after the consumer's styles because the layout breaks without them.
       style={{
         ...style,
         position: "relative",
@@ -567,84 +358,9 @@ function DataGridInner<T>(
         aria-busy={loading}
         inert={loading ? inertAttribute : undefined}
         tabIndex={0}
-        onPointerDown={(event) => {
-          if (
-            capturedPointerRef.current != null ||
-            (event.pointerType === "touch" && event.isPrimary === false)
-          ) {
-            cancelGestures();
-            return;
-          }
-          if (event.button !== 0 || event.pointerType === "pen") {
-            dragSel.resetTouchTap();
-            return;
-          }
-          if (
-            event.target instanceof Element &&
-            event.target.closest(
-              'button, input, select, textarea, a, [contenteditable="true"], [role="button"], [role="checkbox"]'
-            )
-          ) {
-            dragSel.resetTouchTap();
-            return;
-          }
-          capturedPointerRef.current = event.pointerId;
-          if (event.pointerType === "touch") {
-            // Edges resize immediately; header holds reorder; cell holds select a range.
-            if (colResize.onPointerDown(event) || colDrag.onPointerDown(event))
-              dragSel.resetTouchTap();
-            else dragSel.onPointerDown(event);
-          } else {
-            dragSel.resetTouchTap();
-            onPointerDown(event);
-          }
-        }}
-        onPointerMove={(event) => {
-          if (capturedPointerRef.current === event.pointerId)
-            onPointerMove(event);
-        }}
-        onPointerUp={(event) => {
-          if (capturedPointerRef.current !== event.pointerId) return;
-          capturedPointerRef.current = null;
-          onPointerUp(event);
-        }}
-        onPointerCancel={() => {
-          cancelGestures();
-        }}
-        onLostPointerCapture={() => {
-          if (capturedPointerRef.current != null) {
-            cancelGestures();
-          }
-        }}
-        onFocus={(event) => {
-          if (event.target !== event.currentTarget) return;
-          if (
-            loading ||
-            rows.length === 0 ||
-            capturedPointerRef.current != null
-          )
-            return;
-          const current = store.getSnapshot().focusedCell;
-          if (current) {
-            scrollCellIntoView(current);
-            return;
-          }
-          const columnId = layout.columnOrder.find(
-            (id) => layout.placementMap.get(id)?.selectable !== false
-          );
-          if (columnId) {
-            const cell = { rowIndex: 0, columnId };
-            store.focusCell(cell);
-            scrollCellIntoView(cell);
-          }
-        }}
-        onKeyDown={(event) => {
-          dragSel.resetTouchTap();
-          if (event.key === "Escape") {
-            cancelGestures();
-          }
-          onKeyDown(event);
-        }}
+        {...scrollerHandlers}
+        onFocus={onScrollerFocus}
+        onKeyDown={onScrollerKeyDown}
       >
         <GridAccessibility
           gridId={gridId}
@@ -652,9 +368,11 @@ function DataGridInner<T>(
           store={store}
           rowIds={rowIds}
           vRows={vRows}
-          renderedColumns={[...leftPlaced, ...centerPlaced, ...rightPlaced].map(
-            (pc) => pc.col.id
-          )}
+          renderedColumns={[
+            ...placed.left,
+            ...placed.center,
+            ...placed.right,
+          ].map((placedCol) => placedCol.col.id)}
           geom={geom}
           gutter={enableRowSelection}
         />
@@ -670,12 +388,10 @@ function DataGridInner<T>(
               gridId={gridId}
               store={store}
               vRows={vRows}
-              rowIdAt={rowIdAt}
-              rowCount={rows.length}
+              rowIds={rowIds}
               bodyHeight={totalHeight}
               rowHeight={rowHeight}
-              allRowIds={rowIds}
-              onSelectedRowIdsChange={updateSelectedRows}
+              onSelectedRowIdsChange={selectRows}
               disabled={loading || rowSelectionReadOnly}
               readOnly={rowSelectionReadOnly}
               renderSelectionCheckbox={renderSelectionCheckbox}
@@ -683,11 +399,12 @@ function DataGridInner<T>(
             />
           )}
 
-          {/* frozen zones render only when non-empty; the center always renders (even width 0) */}
-          {leftPlaced.length > 0 && (
+          {/* A frozen zone renders only when it has columns. The center zone always renders,
+              even at zero width. */}
+          {placed.left.length > 0 && (
             <GridZone
               zone="left"
-              placedCols={leftPlaced}
+              placedCols={placed.left}
               total={left.total}
               {...zoneProps}
             />
@@ -695,17 +412,17 @@ function DataGridInner<T>(
 
           <GridZone
             zone="center"
-            drawsClosingRightWall={rightPlaced.length === 0}
-            placedCols={centerPlaced}
+            drawsClosingRightWall={placed.right.length === 0}
+            placedCols={placed.center}
             total={center.total}
             {...zoneProps}
           />
 
-          {rightPlaced.length > 0 && (
+          {placed.right.length > 0 && (
             <GridZone
               zone="right"
               drawsClosingRightWall
-              placedCols={rightPlaced}
+              placedCols={placed.right}
               total={right.total}
               {...zoneProps}
             />
@@ -724,8 +441,8 @@ function DataGridInner<T>(
         emptyContent={emptyContent}
       />
 
-      {/* The body portal escapes the scroll clip. Only this leaf
-          subscribes to the edit store; the windowed body above never re-renders on edit. */}
+      {/* The editor renders in a body portal to escape the scroll clip. It is the only subscriber
+          to the edit store, so the windowed body never re-renders on an edit. */}
       <EditorPortal
         frameRef={frameRef}
         loading={loading}
@@ -741,11 +458,11 @@ function DataGridInner<T>(
         rightTotal={right.total}
         contentWidth={totalWidth}
         rowHeight={rowHeight}
-        setDraft={setDraft}
-        commit={commitCell}
-        commitImplicit={commitImplicit}
-        cancel={cancelEdit}
-        commitAndMove={commitAndMove}
+        setDraft={editing.setDraft}
+        commit={editing.commitCell}
+        commitImplicit={editing.commitImplicit}
+        cancel={editing.cancelEdit}
+        commitAndMove={editing.commitAndMove}
         saveLabel={editorSaveLabel}
         cancelLabel={editorCancelLabel}
       />
@@ -753,8 +470,8 @@ function DataGridInner<T>(
   );
 }
 
-// forwardRef supports React 18 and 19. Preserve inference of T at JSX call sites instead of
-// exposing forwardRef's erased unknown row type. The runtime handle is independent of T.
+// `forwardRef` works in React 18 and 19, but its type erases the row type to `unknown`. The cast
+// restores inference of `T` at JSX call sites. The runtime handle doesn't depend on `T`.
 export const DataGrid = forwardRef(DataGridInner) as <T>(
   props: DataGridProps<T> & RefAttributes<DataGridHandle>
 ) => ReactElement;

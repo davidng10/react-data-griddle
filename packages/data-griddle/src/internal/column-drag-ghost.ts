@@ -1,3 +1,5 @@
+import { clamp } from "./clamp";
+
 const GHOST_MAX_WIDTH = 240;
 const GHOST_TOUCH_OFFSET = 20;
 const GHOST_VIEWPORT_MARGIN = 4;
@@ -65,8 +67,6 @@ export function createColumnDragGhost(
       host.style.maxHeight = `${height}px`;
       lastViewportHeight = height;
     }
-    const clamp = (value: number, min: number, max: number) =>
-      Math.max(min, Math.min(max, value));
     const ghostX = clamp(
       // Preserve the relative grab point when a wide header's preview is capped.
       x - (rect.width ? clamp(grabX / rect.width, 0, 1) * ghostWidth : 0),

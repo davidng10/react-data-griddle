@@ -17,17 +17,8 @@ import type { EditStore } from "../core/store/edit-store";
 import type { GridStore } from "../core/store/grid-store";
 import type { PendingStore } from "../core/store/pending-store";
 import type { ResizeStore } from "../core/store/resize-store";
-import type { Column, HeaderRenderContext, RowId } from "../core/types";
-
-/** A rendered column with its resolved zone-local position. */
-export type PlacedCol<T> = {
-  col: Column<T>;
-  x: number;
-  width: number;
-  columnIndex: number;
-  /** The left edge continues the resize affordance for the resizable column before this one. */
-  resizeFromLeft: boolean;
-};
+import type { HeaderRenderContext, RowId } from "../core/types";
+import type { PlacedCol } from "../internal/placed-columns";
 
 // Renders one zone's header, cells, and interaction overlays. Only overlays subscribe to stores, so
 // interaction updates do not re-render this windowed body.
@@ -36,9 +27,9 @@ export function GridZone<T>(props: {
   zone: Zone;
   drawsClosingRightWall?: boolean;
   placedCols: PlacedCol<T>[];
-  /** Zone width → flex basis. */
+  /** Zone width, used as the flex basis. */
   total: number;
-  /** Left-stick offset (so the left zone sits just right of the checkbox gutter); left zone only. */
+  /** Width of the checkbox gutter. The left zone sticks just right of it. */
   gutterW: number;
   rowHeight: number;
   totalHeight: number;
@@ -77,8 +68,11 @@ export function GridZone<T>(props: {
     rowIndexById,
   } = props;
 
-  // The `frozen` flag on header/cell is set for the frozen zones, omitted (undefined) for center.
+  // Headers and cells carry `frozen` only in the frozen zones.
   const frozen = zone === "center" ? undefined : zone;
+  // ARIA column indices are 1-based and count the checkbox gutter as the first column.
+  const ariaColumnIndex = (columnIndex: number) =>
+    columnIndex + 1 + (gutterW ? 1 : 0);
 
   return (
     <div
@@ -90,7 +84,7 @@ export function GridZone<T>(props: {
         left: zone === "left" ? gutterW : undefined,
       }}
     >
-      {/* header row: sticky on the vertical axis (the frozen corner is sticky on both axes) */}
+      {/* The header row sticks vertically. In a frozen zone it sticks on both axes. */}
       <div className="dgr-header-row" style={{ height: rowHeight }}>
         {placedCols.map((pc) => {
           const capabilities = resolveColumnCapabilities(pc.col);
@@ -107,7 +101,7 @@ export function GridZone<T>(props: {
             <HeaderCell
               key={pc.col.id}
               id={gridCellId(props.gridId, null, pc.col.id)}
-              columnIndex={pc.columnIndex + 1 + (gutterW ? 1 : 0)}
+              columnIndex={ariaColumnIndex(pc.columnIndex)}
               className={
                 typeof pc.col.headerClassName === "function"
                   ? pc.col.headerClassName(headerContext)
@@ -135,7 +129,6 @@ export function GridZone<T>(props: {
           total={total}
         />
       </div>
-      {/* body */}
       <div className="dgr-body" style={{ height: totalHeight }}>
         <EmptyRowsLayer rowHeight={rowHeight} />
         {vRows.map((vr) => {
@@ -150,7 +143,7 @@ export function GridZone<T>(props: {
               column={pc.col}
               rowIndex={vr.index}
               columnIndex={pc.columnIndex}
-              ariaColumnIndex={pc.columnIndex + 1 + (gutterW ? 1 : 0)}
+              ariaColumnIndex={ariaColumnIndex(pc.columnIndex)}
               x={pc.x}
               y={vr.start}
               width={pc.width}

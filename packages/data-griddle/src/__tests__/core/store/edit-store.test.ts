@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { createEditStore } from "../../../core/store/edit-store";
+import {
+  activeEditCell,
+  createEditStore,
+} from "../../../core/store/edit-store";
 
 const CELL = { rowIndex: 3, columnId: "c2" };
 
@@ -138,5 +141,32 @@ describe("editStore", () => {
     const before = s.getSnapshot();
     s.begin(CELL, "v");
     expect(s.getSnapshot()).not.toBe(before);
+  });
+});
+
+describe("activeEditCell", () => {
+  it("is null while idle", () => {
+    expect(activeEditCell({ status: "idle" }, new Map())).toBeNull();
+  });
+
+  it("follows the edited row to its current index", () => {
+    const s = createEditStore();
+    s.begin(CELL, "a", "row-7");
+    expect(activeEditCell(s.getSnapshot(), new Map([["row-7", 0]]))).toEqual({
+      rowIndex: 0,
+      columnId: "c2",
+    });
+  });
+
+  it("is null when the edited row is gone", () => {
+    const s = createEditStore();
+    s.begin(CELL, "a", "row-7");
+    expect(activeEditCell(s.getSnapshot(), new Map())).toBeNull();
+  });
+
+  it("uses the stored index for an edit that recorded no row id", () => {
+    const s = createEditStore();
+    s.begin(CELL, "a");
+    expect(activeEditCell(s.getSnapshot(), new Map())).toEqual(CELL);
   });
 });

@@ -6,15 +6,16 @@ import {
   rangeToZoneRects,
   toWallRect,
 } from "../core/selection/geometry";
+import { sameCell } from "../core/types/ids";
 
 import type { GridGeometry, Zone } from "../core/selection/geometry";
 import type { EditStore } from "../core/store/edit-store";
 import type { GridStore } from "../core/store/grid-store";
 
-// The selection layer for ONE zone. Subscribes to the store (so only this leaf re-renders on a
-// focus/drag change, never the body) and draws the slice of the range + focus that falls in its
-// zone, in zone-local coords (the same coords the cells use). `memo` keeps it off the scroll hot
-// path — props are stable across scroll, so it only re-renders when the selection itself changes.
+// The selection layer for one zone. It subscribes to the store, so a focus or drag change
+// re-renders only this component and never the body. It draws the part of the range and the focus
+// ring that falls in its zone, in the zone-local coordinates the cells use. Its props don't
+// change on scroll, so `memo` keeps it from re-rendering then.
 export const SelectionOverlay = memo(function SelectionOverlay(props: {
   zone: Zone;
   store: GridStore;
@@ -35,9 +36,7 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
 
   const range = selection.range;
   const spansMultipleCells =
-    range != null &&
-    (range.anchor.rowIndex !== range.focus.rowIndex ||
-      range.anchor.columnId !== range.focus.columnId);
+    range != null && !sameCell(range.anchor, range.focus);
   const rangeRects = spansMultipleCells
     ? rangeToZoneRects(range, geom)
         .filter((r) => r.zone === zone)
@@ -49,20 +48,17 @@ export const SelectionOverlay = memo(function SelectionOverlay(props: {
     activeRect && activeRect.zone === zone
       ? toWallRect(activeRect, geom)
       : null;
-  // While a cell is being edited, the editor IS the focus indicator — suppress the focus outline so
-  // it doesn't peek out behind a custom editor's rounded corners / transparent edges.
+  // While a cell is being edited, the editor is the focus indicator. The focus ring is hidden so
+  // it doesn't show behind a custom editor's rounded corners or transparent edges.
   const editingCell = edit.status === "idle" ? null : edit.cell;
-  const isEditingFocused =
-    fc != null &&
-    editingCell != null &&
-    editingCell.rowIndex === fc.rowIndex &&
-    editingCell.columnId === fc.columnId;
+  const isEditingFocused = fc != null && sameCell(editingCell, fc);
   const focus = isEditingFocused ? null : active;
 
   if (rangeRects.length === 0 && !focus) return null;
 
-  // No z-index: rendered after the cells, so it paints above them by tree order while staying
-  // below the sticky header (z1) and — for the center — below the frozen zones (z2).
+  // No z-index is set. The overlay comes after the cells in the tree, so it paints above them.
+  // It stays below the sticky header (z-index 1) and, in the center zone, below the frozen zones
+  // (z-index 2).
   return (
     <div className="dgr-overlay">
       {rangeRects.map((r, i) => (

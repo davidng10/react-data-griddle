@@ -17,3 +17,12 @@ export type CellKey = `${RowId}:${ColumnId}`;
 export function cellKey(rowId: RowId, columnId: ColumnId): CellKey {
   return `${rowId}:${columnId}`;
 }
+
+/** Whether two addresses name the same cell. Two missing addresses are equal. */
+export function sameCell(
+  a: CellCoord | null | undefined,
+  b: CellCoord | null | undefined
+): boolean {
+  if (a == null || b == null) return a == b;
+  return a.rowIndex === b.rowIndex && a.columnId === b.columnId;
+}

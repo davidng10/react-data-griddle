@@ -1,7 +1,7 @@
 import { useRef } from "react";
 
+import { clamp } from "../internal/clamp";
 import { MIN_COL_WIDTH, RESIZE_HANDLE_WIDTH } from "../internal/constants";
-import { clampNum } from "../internal/layout";
 
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import type { Zone } from "../core/selection/geometry";
@@ -38,19 +38,18 @@ export function useColumnResize<T>(args: {
   const sourceRef = useRef<{
     columnId: ColumnId;
     zone: Zone;
-    /** Zone-local left edge of the column — fixed for the whole gesture (we drag the right edge). */
+    /** Zone-local left edge of the column. It doesn't move, because the drag is on the right edge. */
     colOffset: number;
     startWidth: number;
     minWidth: number;
     maxWidth: number;
-    /** clientX at pointerdown — the drag origin. */
+    /** clientX at pointerdown, the drag origin. */
     originX: number;
     /** Last width shown by the guide; fallback for an anomalous release or lost capture. */
     width: number;
   } | null>(null);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
-    // Feature off ⇒ no gesture, no handle affordance.
     if (!enabled) return false;
     const handle =
       e.target instanceof Element
@@ -70,7 +69,7 @@ export function useColumnResize<T>(args: {
     sourceRef.current = {
       columnId: hit.columnId,
       zone: hit.zone,
-      colOffset: hit.boundaryX - hit.startWidth, // left edge = right boundary − width
+      colOffset: hit.boundaryX - hit.startWidth,
       startWidth: hit.startWidth,
       minWidth: col?.minWidth ?? MIN_COL_WIDTH,
       maxWidth: col?.maxWidth ?? Infinity,
@@ -92,13 +91,14 @@ export function useColumnResize<T>(args: {
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
     const src = sourceRef.current;
     if (!src) return false;
-    const width = clampNum(
+    const width = clamp(
       src.startWidth + (e.clientX - src.originX),
       src.minWidth,
       src.maxWidth
     );
     src.width = width;
-    resizeStore.setIndicator(src.colOffset + width); // overlay-only: the body never re-renders here
+    // Only the guide overlay subscribes to this, so the body doesn't re-render.
+    resizeStore.setIndicator(src.colOffset + width);
     return true;
   };
 
@@ -111,7 +111,7 @@ export function useColumnResize<T>(args: {
     resizeStore.end();
     // The release may carry a newer position than the last pointermove (e.g. coalesced touchpad
     // input), so derive the committed width from pointerup rather than a cached move position.
-    const width = clampNum(
+    const width = clamp(
       src.startWidth + (e.clientX - src.originX),
       src.minWidth,
       src.maxWidth

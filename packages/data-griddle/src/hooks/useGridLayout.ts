@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
 import { FROZEN_DIVIDER_WIDTH } from "../core/selection/geometry";
+import { clamp } from "../internal/clamp";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import {
   DEFAULT_COL_WIDTH,
   GUTTER_WIDTH,
   MIN_COL_WIDTH,
 } from "../internal/constants";
-import { clampNum, zoneLayout } from "../internal/layout";
+import { zoneLayout } from "../internal/layout";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
 
 import type { VirtualItem } from "@tanstack/react-virtual";
@@ -96,8 +97,8 @@ export function useGridLayout<T>(args: {
     if (!columnOrderProp) return columns;
     const pos = new Map(columnOrderProp.map((id, i) => [id, i]));
     const n = columnOrderProp.length;
-    // Finite sort key: listed ids by their position; unlisted ids keep their original relative
-    // order, after the listed ones (key `n + originalIndex` — never NaN).
+    // Listed ids sort by their position. Unlisted ids sort after them in source order, with the
+    // key `n + sourceIndex`, so every key is a finite number.
     return columns
       .map((c, i) => ({ c, key: pos.get(c.id) ?? n + i }))
       .sort((a, b) => a.key - b.key)
@@ -126,7 +127,7 @@ export function useGridLayout<T>(args: {
     let total = gutterW;
     for (const c of [...zones.left, ...zones.center, ...zones.right]) {
       const specified = widthOverrides?.[c.id] ?? c.width;
-      const width = clampNum(
+      const width = clamp(
         specified ?? DEFAULT_COL_WIDTH,
         c.minWidth ?? MIN_COL_WIDTH,
         c.maxWidth ?? Infinity
@@ -139,7 +140,7 @@ export function useGridLayout<T>(args: {
       const otherWidth = total - widths.get(automatic.id)!;
       widths.set(
         automatic.id,
-        clampNum(
+        clamp(
           viewportWidth - otherWidth,
           automatic.minWidth ?? MIN_COL_WIDTH,
           automatic.maxWidth ?? Infinity
@@ -240,10 +241,9 @@ export function useGridLayout<T>(args: {
     scrollMargin: centerScrollMargin,
   });
 
-  // TanStack Virtual caches item sizes; a *count* change is picked up automatically, but a change
-  // to `estimateSize` (row height, or a column's width) is NOT — without resetting the cache the
-  // body keeps rendering stale sizes while the header/overlay use the new ones. Re-measure when
-  // the size inputs change.
+  // TanStack Virtual caches item sizes. It picks up a change in count by itself, but not a change
+  // in what `estimateSize` returns (the row height or a column's width). Without a reset, the body
+  // would keep the old sizes while the header and overlays use the new ones.
   useEffect(() => {
     rowVirtualizer.measure();
   }, [rowVirtualizer, rowHeight]);

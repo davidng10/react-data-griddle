@@ -87,7 +87,9 @@ recovers.
 Unit tests and the browser-test harness run against the source instead. See
 [Write a browser test](#write-a-browser-test).
 
-For the rendering model and performance constraints, read [INTERNALS.md](INTERNALS.md).
+To find the code behind a behaviour, start with the
+[Where to look](INTERNALS.md#where-to-look) table in [INTERNALS.md](INTERNALS.md). The same file
+covers the code conventions, the rendering model, and the performance constraints.
 
 ### 3. Add or update tests
 

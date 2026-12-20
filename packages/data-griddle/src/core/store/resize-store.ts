@@ -10,7 +10,7 @@ export type ResizeState =
       status: "resizing";
       /** The column whose right edge is being dragged. */
       columnId: ColumnId;
-      /** The column's zone — the overlay draws the guide line only in this zone. */
+      /** The column's zone. Only this zone's overlay draws the guide line. */
       zone: Zone;
       /** Zone-local x of the prospective right edge (the guide line). */
       indicatorX: number;
@@ -25,11 +25,11 @@ export interface ResizeStore {
   /** Begin a resize (called on pointerdown over a column's resize handle). */
   start: (args: { columnId: ColumnId; zone: Zone; indicatorX: number }) => void;
   /**
-   * Move the guide line as the pointer moves. No-op while idle; skips the `set` (so the overlay
-   * doesn't re-render) when the indicator is unchanged — mirrors the drag store's same-target guard.
+   * Move the guide line as the pointer moves. Does nothing while idle. An unchanged indicator
+   * skips the update, so the overlay doesn't re-render.
    */
   setIndicator: (indicatorX: number) => void;
-  /** End the resize (commit or cancel) -> idle. */
+  /** End the resize, on a commit or a cancel. */
   end: () => void;
 }
 

@@ -9,7 +9,13 @@ import { gridCellId } from "../internal/accessibility";
 import { edgeScrollDelta } from "../internal/auto-scroll";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import { createColumnDragGhost } from "../internal/column-drag-ghost";
-import { DRAG_THRESHOLD } from "../internal/constants";
+import {
+  DRAG_THRESHOLD,
+  TOUCH_HOLD_MS,
+  TOUCH_SLOP,
+} from "../internal/constants";
+import { distanceFrom } from "../internal/distance";
+import { listenToTouch } from "../internal/touch-listeners";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
 
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
@@ -30,8 +36,43 @@ export interface ColumnDragHandlers {
   isActive: () => boolean;
 }
 
-// Handles within-zone column dragging. Store updates redraw only the indicator, and each handler
+/** The header captured on pointerdown. The source and its zone are fixed for the whole drag. */
+interface DragSource {
+  columnId: ColumnId;
+  zone: Zone;
+  sourceIndex: number;
+  /** Drop indices the column may move between without crossing a reorder barrier. */
+  bounds: [number, number];
+}
+
+/** What the floating column label is built from, recorded at pointerdown. */
+interface GhostSource {
+  element: HTMLElement;
+  label: string;
+  x: number;
+  y: number;
+  touch: boolean;
+}
+
+/** A touch on a header. It becomes a drag after a hold, or is left to native scrolling. */
+interface TouchPress {
+  x: number;
+  y: number;
+  scrollLeft: number;
+  scrollTop: number;
+  /** The hold timer fired, so the guide and the ghost are showing. */
+  active: boolean;
+  /** The finger moved past DRAG_THRESHOLD after the hold activated. */
+  moved: boolean;
+}
+
+// Handles column dragging within a zone. Store updates redraw only the indicator, and each handler
 // reports whether it consumed the pointer event so gestures can be composed safely.
+//
+// Mouse: a press on a header claims the gesture, and the drag starts once the pointer has moved
+// DRAG_THRESHOLD horizontally.
+// Touch: a press that stays within TOUCH_SLOP for TOUCH_HOLD_MS shows the guide. Moving first
+// leaves the touch to native scrolling.
 export function useColumnDrag<T>(args: {
   gridId: string;
   reorderable: boolean;
@@ -53,15 +94,17 @@ export function useColumnDrag<T>(args: {
   const { leftBand, right, columnOrder, placementMap } = layout;
   const { headerHitTest, zoneColsFor, layoutFor, zoneLocalXFor } = helpers;
 
+  const dragSourceRef = useRef<DragSource | null>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const autoScrollRef = useRef<number | null>(null);
   const ghostRef = useRef<ColumnDragGhost | null>(null);
-  const ghostSourceRef = useRef<{
-    element: HTMLElement;
-    label: string;
-    x: number;
-    y: number;
-    touch: boolean;
-  } | null>(null);
+  const ghostSourceRef = useRef<GhostSource | null>(null);
+  const touchPressRef = useRef<TouchPress | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const detachTouchRef = useRef<(() => void) | null>(null);
+
+  const isDragging = () => dragStore.getSnapshot().status === "dragging";
+
   const showGhost = () => {
     const source = ghostSourceRef.current;
     if (source && !ghostRef.current)
@@ -72,97 +115,105 @@ export function useColumnDrag<T>(args: {
         source.touch
       );
   };
+
   const clearGhost = () => {
     ghostRef.current?.remove();
     ghostRef.current = null;
     ghostSourceRef.current = null;
-  };
-  // Column drag uses its own horizontal auto-scroll loop.
-  const dragScrollRef = useRef<number | null>(null);
-  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const touchPressRef = useRef<{
-    x: number;
-    y: number;
-    scrollLeft: number;
-    scrollTop: number;
-    active: boolean;
-    moved: boolean;
-  } | null>(null);
-  const touchListenersRef = useRef<{
-    target: EventTarget;
-    move: (event: TouchEvent) => void;
-    cancel: () => void;
-  } | null>(null);
-  // The header captured on pointerdown. Mouse movement crosses DRAG_THRESHOLD; touch waits for
-  // a hold before showing the guide. `bounds` prevents crossing a reorder barrier.
-  const dragSourceRef = useRef<{
-    columnId: ColumnId;
-    zone: Zone;
-    sourceIndex: number;
-    bounds: [number, number];
-  } | null>(null);
-
-  // Recompute the target after each center-zone scroll because the pointer maps to a new column.
-  const dragScrollTick = () => {
-    const src = dragSourceRef.current;
-    const el = scrollRef.current;
-    const pt = pointerRef.current;
-    if (
-      !src ||
-      src.zone !== "center" ||
-      !el ||
-      !pt ||
-      dragStore.getSnapshot().status !== "dragging"
-    ) {
-      dragScrollRef.current = null;
-      return;
-    }
-    // Frozen zones are fully rendered and never need horizontal auto-scroll.
-    const { dx } = edgeScrollDelta(pt, el, {
-      left: leftBand,
-      right: right.total,
-    });
-    if (dx) {
-      el.scrollLeft += dx;
-      const zl = layoutFor("center");
-      const zoneX = zoneLocalXFor("center", pt.x);
-      const { index, indicatorX } = dropIndexAtX(
-        zl.offsets,
-        zl.widths,
-        zoneX,
-        src.bounds
-      );
-      dragStore.updateTarget(index, indicatorX);
-    }
-    dragScrollRef.current = requestAnimationFrame(dragScrollTick);
   };
 
   const clearTouch = () => {
     if (holdTimerRef.current != null) clearTimeout(holdTimerRef.current);
     holdTimerRef.current = null;
     touchPressRef.current = null;
-    const listeners = touchListenersRef.current;
-    if (listeners) {
-      listeners.target.removeEventListener(
-        "touchmove",
-        listeners.move as EventListener
-      );
-      listeners.target.removeEventListener("touchcancel", listeners.cancel);
-      touchListenersRef.current = null;
+    detachTouchRef.current?.();
+    detachTouchRef.current = null;
+  };
+
+  const stopAutoScroll = () => {
+    if (autoScrollRef.current == null) return;
+    cancelAnimationFrame(autoScrollRef.current);
+    autoScrollRef.current = null;
+  };
+
+  // Everything a gesture set up outside the drag store. Safe to call when nothing is active.
+  const releaseGesture = () => {
+    clearTouch();
+    clearGhost();
+    stopAutoScroll();
+    // Pointer capture makes the cursor follow the scroller, so the gesture set it there.
+    if (scrollRef.current) scrollRef.current.style.cursor = "";
+  };
+
+  const dropTargetAt = (source: DragSource, clientX: number) => {
+    const { offsets, widths } = layoutFor(source.zone);
+    return dropIndexAtX(
+      offsets,
+      widths,
+      zoneLocalXFor(source.zone, clientX),
+      source.bounds
+    );
+  };
+
+  // Column drag has its own horizontal auto-scroll loop. Only the center zone needs it, because
+  // frozen zones are fully rendered. After each scroll the pointer is over a different column, so
+  // the target is recomputed.
+  const autoScrollTick = () => {
+    const source = dragSourceRef.current;
+    const el = scrollRef.current;
+    const pt = pointerRef.current;
+    if (!source || source.zone !== "center" || !el || !pt || !isDragging()) {
+      autoScrollRef.current = null;
+      return;
     }
+    const { dx } = edgeScrollDelta(pt, el, {
+      left: leftBand,
+      right: right.total,
+    });
+    if (dx) {
+      el.scrollLeft += dx;
+      const { index, indicatorX } = dropTargetAt(source, pt.x);
+      dragStore.updateTarget(index, indicatorX);
+    }
+    autoScrollRef.current = requestAnimationFrame(autoScrollTick);
+  };
+
+  // Move the ghost and the drop indicator to the pointer, starting the drag if it hasn't begun.
+  const updateTarget = (x: number, y: number) => {
+    const source = dragSourceRef.current;
+    if (!source) return;
+    const dragging = isDragging();
+    // The auto-scroll loop reads this to find the edge the pointer is at.
+    pointerRef.current = { x, y };
+    showGhost();
+    ghostRef.current?.move(x, y);
+    const { index, indicatorX } = dropTargetAt(source, x);
+    if (dragging) dragStore.updateTarget(index, indicatorX);
+    else {
+      dragStore.start({
+        sourceColumnId: source.columnId,
+        sourceZone: source.zone,
+        sourceIndex: source.sourceIndex,
+        targetIndex: index,
+        indicatorX,
+      });
+    }
+    // Auto-scroll starts with the first move. A still touch hold never scrolls.
+    if (source.zone === "center" && autoScrollRef.current == null)
+      autoScrollRef.current = requestAnimationFrame(autoScrollTick);
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
-    // Capture the source, but wait for the threshold before starting a drag.
     const header = reorderable ? headerHitTest(e.clientX, e.clientY) : null;
     if (!header) return false;
-    // Barrier bounds remain constant because the source and zone cannot change during a drag.
     const zoneColumns = zoneColsFor(header.zone);
     const isBarrier = zoneColumns.map(
-      (c) => resolveColumnCapabilities(c).reorderBarrier
+      (column) => resolveColumnCapabilities(column).reorderBarrier
     );
-    const bounds = dragBounds(isBarrier, header.sourceIndex);
-    dragSourceRef.current = { ...header, bounds };
+    dragSourceRef.current = {
+      ...header,
+      bounds: dragBounds(isBarrier, header.sourceIndex),
+    };
     pointerRef.current = { x: e.clientX, y: e.clientY };
     const element = scrollRef.current?.ownerDocument.getElementById(
       gridCellId(gridId, null, header.columnId)
@@ -175,6 +226,7 @@ export function useColumnDrag<T>(args: {
         y: e.clientY,
         touch: e.pointerType === "touch",
       };
+
     if (e.pointerType === "touch") {
       const el = scrollRef.current;
       if (!el) return false;
@@ -186,139 +238,87 @@ export function useColumnDrag<T>(args: {
         active: false,
         moved: false,
       };
-      // Keep listeners on the original target even when horizontal virtualization removes it.
-      const target = e.target;
-      const move = (event: TouchEvent) => touchHandlersRef.current.move(event);
-      const cancel = () => touchHandlersRef.current.cancel();
-      target.addEventListener("touchmove", move as EventListener, {
-        passive: false,
+      detachTouchRef.current = listenToTouch(e.target, {
+        move: (event) => latestRef.current.onTouchMove(event),
+        cancel: () => latestRef.current.cancel(),
       });
-      target.addEventListener("touchcancel", cancel);
-      touchListenersRef.current = { target, move, cancel };
       el.setPointerCapture(e.pointerId);
       holdTimerRef.current = setTimeout(() => {
         holdTimerRef.current = null;
-        touchHandlersRef.current.activate();
-      }, 500);
+        latestRef.current.activateTouch();
+      }, TOUCH_HOLD_MS);
       return true;
     }
-    // While the pointer is captured the cursor follows the CAPTURE TARGET (this container), not the
-    // header under it — so the header's `grab` would vanish. Force `grabbing` on the container for
-    // the gesture; reset on pointerup. One write covers the whole drag (capture redirects it).
+
+    // While the pointer is captured, the cursor follows the capture target (the scroller) and
+    // not the header under the pointer, so the header's `grab` cursor would disappear. Setting
+    // `grabbing` on the scroller once covers the whole gesture.
     if (scrollRef.current) scrollRef.current.style.cursor = "grabbing";
     scrollRef.current?.setPointerCapture(e.pointerId);
     return true;
-  };
-
-  const updateTarget = (x: number, y: number) => {
-    const src = dragSourceRef.current;
-    if (!src) return;
-    const dragging = dragStore.getSnapshot().status === "dragging";
-    // Past the threshold: track the LIVE pointer so the auto-scroll tick reads the current edge.
-    pointerRef.current = { x, y };
-    showGhost();
-    ghostRef.current?.move(x, y);
-    const zl = layoutFor(src.zone);
-    const zoneX = zoneLocalXFor(src.zone, x);
-    const { index, indicatorX } = dropIndexAtX(
-      zl.offsets,
-      zl.widths,
-      zoneX,
-      src.bounds
-    );
-    if (dragging) dragStore.updateTarget(index, indicatorX);
-    else {
-      dragStore.start({
-        sourceColumnId: src.columnId,
-        sourceZone: src.zone,
-        sourceIndex: src.sourceIndex,
-        targetIndex: index,
-        indicatorX,
-      });
-    }
-    // Only center columns can reach off-screen targets. Touch activation alone never scrolls.
-    if (src.zone === "center" && dragScrollRef.current == null)
-      dragScrollRef.current = requestAnimationFrame(dragScrollTick);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
     if (!dragSourceRef.current) return false;
     const press = touchPressRef.current;
     if (press) {
-      if (
-        !press.active &&
-        Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8
-      )
+      if (!press.active && distanceFrom(press, e) > TOUCH_SLOP)
         onLostPointerCapture();
-      return true; // Native non-passive touchmove owns movement after a hold.
+      // After a hold, the native `touchmove` listener tracks the finger.
+      return true;
     }
-    const origin = pointerRef.current?.x ?? e.clientX;
-    if (
-      dragStore.getSnapshot().status !== "dragging" &&
-      Math.abs(e.clientX - origin) < DRAG_THRESHOLD
-    )
+    const originX = pointerRef.current?.x ?? e.clientX;
+    if (!isDragging() && Math.abs(e.clientX - originX) < DRAG_THRESHOLD)
       return true;
     updateTarget(e.clientX, e.clientY);
     return true;
   };
 
+  // A drop emits the new order within the source zone. A short press never started a drag, and a
+  // stationary touch hold previews the column's own position, so neither reorders.
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
-    // On drop, emit the new order within the source zone. A short press stays idle; a stationary
-    // touch hold previews its source position and therefore does not reorder.
-    const src = dragSourceRef.current;
-    if (!src) return false;
+    if (!dragSourceRef.current) return false;
     const press = touchPressRef.current;
     if (
       press?.active &&
-      (press.moved ||
-        Math.hypot(e.clientX - press.x, e.clientY - press.y) >= DRAG_THRESHOLD)
+      (press.moved || distanceFrom(press, e) >= DRAG_THRESHOLD)
     )
       updateTarget(e.clientX, e.clientY);
-    clearTouch();
-    clearGhost();
+    releaseGesture();
     dragSourceRef.current = null;
-    if (dragScrollRef.current != null) {
-      cancelAnimationFrame(dragScrollRef.current);
-      dragScrollRef.current = null;
-    }
     scrollRef.current?.releasePointerCapture(e.pointerId);
-    if (scrollRef.current) scrollRef.current.style.cursor = ""; // restore hover grab
-    const snap = dragStore.getSnapshot();
-    if (snap.status === "dragging") {
+    const drag = dragStore.getSnapshot();
+    if (drag.status === "dragging") {
       const next = reorderWithinZone(
         columnOrder,
-        snap.sourceColumnId,
-        snap.targetIndex,
+        drag.sourceColumnId,
+        drag.targetIndex,
         (id) => placementMap.get(id)?.zone
       );
       dragStore.end();
-      if (next !== columnOrder) onColumnOrderChange(next); // same ref ⇒ drop onto self ⇒ no-op
+      // `reorderWithinZone` returns the same array for a drop onto the source position.
+      if (next !== columnOrder) onColumnOrderChange(next);
     }
     return true;
   };
 
-  // Safety net: if pointer capture is lost WITHOUT a pointerup — e.g. a pointercancel, or the OS
-  // stealing the pointer — make sure the imperative `grabbing` cursor and the drag state don't get
-  // stuck. Idempotent on the normal release path (state already cleared).
+  // Pointer capture ended with no `pointerup`, for example a `pointercancel` or the OS taking the
+  // pointer. This clears the `grabbing` cursor and the drag state so neither gets stuck. It does
+  // nothing after a normal release.
   const onLostPointerCapture = () => {
-    clearTouch();
-    clearGhost();
-    if (scrollRef.current) scrollRef.current.style.cursor = "";
-    if (dragScrollRef.current != null) {
-      cancelAnimationFrame(dragScrollRef.current);
-      dragScrollRef.current = null;
-    }
+    releaseGesture();
     if (dragSourceRef.current) {
       dragSourceRef.current = null;
       dragStore.end();
     }
   };
 
+  // The hold timer fired: show the guide at the column's own position.
   const activateTouch = () => {
     const press = touchPressRef.current;
-    const src = dragSourceRef.current;
+    const source = dragSourceRef.current;
     const el = scrollRef.current;
-    if (!press || !src || !el) return;
+    if (!press || !source || !el) return;
     if (
       el.scrollLeft !== press.scrollLeft ||
       el.scrollTop !== press.scrollTop
@@ -330,11 +330,11 @@ export function useColumnDrag<T>(args: {
     showGhost();
     el.style.cursor = "grabbing";
     dragStore.start({
-      sourceColumnId: src.columnId,
-      sourceZone: src.zone,
-      sourceIndex: src.sourceIndex,
-      targetIndex: src.sourceIndex,
-      indicatorX: layoutFor(src.zone).offsets[src.sourceIndex],
+      sourceColumnId: source.columnId,
+      sourceZone: source.zone,
+      sourceIndex: source.sourceIndex,
+      targetIndex: source.sourceIndex,
+      indicatorX: layoutFor(source.zone).offsets[source.sourceIndex],
     });
   };
 
@@ -346,13 +346,11 @@ export function useColumnDrag<T>(args: {
       return;
     }
     const touch = event.touches[0];
-    const distance = Math.hypot(
-      touch.clientX - press.x,
-      touch.clientY - press.y
-    );
+    const distance = distanceFrom(press, touch);
     if (!press.active) {
-      if (distance > 8) onLostPointerCapture();
-      return; // An early swipe keeps native panning/pinching.
+      // A swipe before the hold activates stays native, including panning and pinching.
+      if (distance > TOUCH_SLOP) onLostPointerCapture();
+      return;
     }
     if (!event.cancelable) {
       onLostPointerCapture();
@@ -364,22 +362,19 @@ export function useColumnDrag<T>(args: {
     if (press.moved) updateTarget(touch.clientX, touch.clientY);
   };
 
-  const touchHandlersRef = useRef({
-    move: onTouchMove,
-    activate: activateTouch,
-    cancel: onLostPointerCapture,
-  });
+  // Native listeners and the hold timer outlive the render that created them, so they call
+  // through to the handlers of the latest committed render.
+  const handlers = { onTouchMove, activateTouch, cancel: onLostPointerCapture };
+  const latestRef = useRef(handlers);
   useLayoutEffect(() => {
-    touchHandlersRef.current = {
-      move: onTouchMove,
-      activate: activateTouch,
-      cancel: onLostPointerCapture,
-    };
+    latestRef.current = handlers;
   });
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const cancel = () => touchHandlersRef.current.cancel();
+    const cancel = () => latestRef.current.cancel();
+    // Once a hold is active, the only scrolling allowed is this hook's own horizontal
+    // auto-scroll of the grid.
     const scroll = (event: Event) => {
       const press = touchPressRef.current;
       if (

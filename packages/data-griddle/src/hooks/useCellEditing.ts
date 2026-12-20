@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { stepCoord } from "../core/selection/geometry";
+import { activeEditCell } from "../core/store/edit-store";
 import { ERROR_FLASH_MS } from "../core/store/pending-store";
+import { cellRenderContext } from "../internal/cell-context";
 import { resolveColumnCapabilities } from "../internal/column-capabilities";
 import { DEFAULT_COL_WIDTH } from "../internal/constants";
 import { useIsomorphicLayoutEffect as useLayoutEffect } from "../internal/use-isomorphic-layout-effect";
@@ -20,24 +22,30 @@ import type {
   ColumnId,
   RowId,
 } from "../core/types";
+import type { EditState } from "../core/types/editing";
 
 const CORRECTIVE_VALIDATION_DELAY_MS = 200;
 
+type OpenEdit = Exclude<EditState, { status: "idle" }>;
+
 export interface CellEditingApi {
-  /** Open the editor on a cell; `initialDraft` overrides the value (type-to-replace). */
+  /** Open the editor on a cell. `initialDraft` replaces the current value (type-to-replace). */
   beginEdit: (cell: CellCoord, initialDraft?: unknown) => boolean;
-  /** Update the active draft; after a validation error, schedule corrective revalidation. */
+  /** Update the active draft. After a validation error, this schedules a revalidation. */
   setDraft: (next: unknown) => void;
   cancelEdit: () => void;
-  /** EXPLICIT commit — the user is actively saving from inside the editor (`ctx.commit`, select pick). */
+  /** Explicit commit: the user saved from inside the editor (`ctx.commit`, a select pick). */
   commitCell: () => void;
-  /** IMPLICIT commit — focus left the editor (blur / outside-click). Discards an invalid draft. */
+  /** Implicit commit: focus left the editor (blur, outside click). Discards an invalid draft. */
   commitImplicit: () => void;
+  /** Explicit commit, then move focus one cell (Enter moves down, Tab moves right). */
   commitAndMove: (dir: Direction) => void;
 }
 
-// Coordinates editing, validation, and optimistic commits. This hook mutates stores but does not
-// subscribe, keeping edit updates off the windowed cell body.
+// Coordinates editing, validation, and optimistic commits. This hook writes to the stores but
+// doesn't subscribe to them, so edit updates never re-render the windowed cells.
+//
+// The commit steps are listed under "Editing and commits" in INTERNALS.md.
 export function useCellEditing<T>(args: {
   loading: boolean;
   store: GridStore;
@@ -71,7 +79,8 @@ export function useCellEditing<T>(args: {
     scrollCellIntoView,
   } = args;
 
-  // Also guards callbacks retained by custom editors and events dispatched during DOM changes.
+  // Every entry point checks this ref and not the `loading` prop. It also covers callbacks that
+  // a custom editor kept from an earlier render and events dispatched during DOM changes.
   const loadingRef = useRef(loading);
   useLayoutEffect(() => {
     loadingRef.current = loading;
@@ -79,15 +88,14 @@ export function useCellEditing<T>(args: {
 
   const returnFocus = () => scrollRef.current?.focus({ preventScroll: true });
   const findColumn = (id: ColumnId) => columns.find((c) => c.id === id);
-  const correctiveTimerRef = useRef<number | null>(null);
-  const correctiveValidationRef = useRef<() => void>(() => {});
 
+  // The debounce timer for corrective validation (see `revalidateCorrectedDraft`).
+  const correctiveTimerRef = useRef<number | null>(null);
   const clearCorrectiveTimer = () => {
     if (correctiveTimerRef.current == null) return;
     window.clearTimeout(correctiveTimerRef.current);
     correctiveTimerRef.current = null;
   };
-
   useEffect(
     () => () => {
       if (correctiveTimerRef.current != null)
@@ -96,126 +104,99 @@ export function useCellEditing<T>(args: {
     []
   );
 
-  const isEditable = (cell: CellCoord): boolean => {
-    const col = findColumn(cell.columnId);
-    if (!col) return false;
-    const editable = resolveColumnCapabilities(col).editable;
-    if (!editable) return false;
-    if (editable === true) return true;
+  // The context for the cell at `cell`, or null when its row or column doesn't exist. The width
+  // comes from the placement, which holds the current width after any resize.
+  const contextFor = (cell: CellCoord) => {
+    const column = findColumn(cell.columnId);
     const row = rows[cell.rowIndex];
-    if (row == null) return false;
-    const width = geom.placement(cell.columnId)?.width ?? DEFAULT_COL_WIDTH;
-    return editable({
+    if (!column || row == null) return null;
+    return cellRenderContext({
       row,
       rowId: getRowId(row, cell.rowIndex),
       rowIndex: cell.rowIndex,
-      column: col,
-      columnId: col.id,
-      value: col.accessor(row),
-      width,
+      column,
+      width: geom.placement(cell.columnId)?.width ?? DEFAULT_COL_WIDTH,
       height: rowHeight,
     });
   };
 
-  // Open the editor on a cell. `initialDraft` overrides the current value (type-to-replace).
-  // A cell mid-commit is "disabled" — refuse until its pending overlay resolves.
   const beginEdit = (cell: CellCoord, initialDraft?: unknown): boolean => {
     if (loadingRef.current || editStore.getSnapshot().status !== "idle")
       return false;
     clearCorrectiveTimer();
-    const col = findColumn(cell.columnId);
-    const row = rows[cell.rowIndex];
-    if (
-      !col ||
-      row == null ||
-      !isEditable(cell) ||
-      pendingStore.has(getRowId(row, cell.rowIndex), cell.columnId)
-    )
-      return false;
+    const column = findColumn(cell.columnId);
+    const editable = column && resolveColumnCapabilities(column).editable;
+    const context = editable ? contextFor(cell) : null;
+    if (!editable || !context) return false;
+    if (typeof editable === "function" && !editable(context)) return false;
+    // A cell whose save is still pending can't be edited until that save settles.
+    if (pendingStore.has(context.rowId, cell.columnId)) return false;
     store.focusCell(cell);
     scrollCellIntoView(cell);
     editStore.begin(
       cell,
-      initialDraft !== undefined ? initialDraft : col.accessor(row),
-      getRowId(row, cell.rowIndex)
+      initialDraft !== undefined ? initialDraft : context.value,
+      context.rowId
     );
     return true;
   };
 
-  const resolveCell = (originalCell: CellCoord, targetRowId?: RowId) => {
-    const rowIndex =
-      targetRowId == null
-        ? originalCell.rowIndex
-        : rowIndexById.get(targetRowId);
-    return rowIndex == null ? null : { ...originalCell, rowIndex };
-  };
-
-  // Resolve the consumer-facing context and parsed value in one place so commit-time validation
-  // and debounced corrective validation always evaluate the draft identically.
-  const resolveDraft = (
-    originalCell: CellCoord,
-    draft: unknown,
-    targetRowId?: RowId
-  ) => {
-    const cell = resolveCell(originalCell, targetRowId);
-    if (!cell) return null;
-    const col = findColumn(cell.columnId);
-    const row = rows[cell.rowIndex];
-    if (!col || row == null) return null;
-
-    const rowId = getRowId(row, cell.rowIndex);
-    const previousValue = col.accessor(row);
+  // Parse the draft of an open edit against the row's current data. Commit-time validation and
+  // debounced revalidation both go through here, so they always evaluate a draft the same way.
+  // Returns null when the edited row or column no longer exists.
+  const resolveDraft = (edit: OpenEdit) => {
+    const cell = activeEditCell(edit, rowIndexById);
+    const context = cell && contextFor(cell);
+    if (!cell || !context) return null;
+    const { column, row, rowId, value: previousValue } = context;
+    // `parseValue` and `validate` receive an edit context, but may not commit or cancel.
     const editCtx: CellEditContext<T> = {
-      row,
-      rowId,
-      rowIndex: cell.rowIndex,
-      column: col,
-      columnId: col.id,
-      value: previousValue,
-      draft,
+      ...context,
+      draft: edit.draft,
       setDraft: editStore.setDraft,
       commit: () => {},
       cancel: () => {},
       status: "editing",
-      // Placement contains the current width after any in-session resize.
-      width: geom.placement(cell.columnId)?.width ?? DEFAULT_COL_WIDTH,
-      height: rowHeight,
     };
-    const nextValue = col.parseValue ? col.parseValue(draft, editCtx) : draft;
-    return { cell, col, row, rowId, previousValue, editCtx, nextValue };
+    const nextValue = column.parseValue
+      ? column.parseValue(edit.draft, editCtx)
+      : edit.draft;
+    return { cell, column, row, rowId, previousValue, editCtx, nextValue };
   };
 
-  // After the first explicit failure, revalidate only after typing pauses. The existing error stays
-  // mounted during the delay, avoiding false blue/valid feedback and repeated alert insertion.
+  // Corrective validation. Once an explicit save has failed, each change to the draft is
+  // revalidated after typing pauses. The existing error stays up during the delay, so the editor
+  // doesn't flash valid between keystrokes or insert the alert repeatedly.
   const revalidateCorrectedDraft = () => {
     correctiveTimerRef.current = null;
     if (loadingRef.current) return;
-    const snap = editStore.getSnapshot();
-    if (snap.status !== "error") return;
-    const resolved = resolveDraft(snap.cell, snap.draft, snap.rowId);
+    const edit = editStore.getSnapshot();
+    if (edit.status !== "error") return;
+    const resolved = resolveDraft(edit);
     if (!resolved) return;
-    const { col, nextValue, previousValue, editCtx } = resolved;
+    const { column, nextValue, previousValue, editCtx } = resolved;
     if (Object.is(nextValue, previousValue)) {
       editStore.clearError();
       return;
     }
-    const error = col.validate?.(nextValue, editCtx);
+    const error = column.validate?.(nextValue, editCtx);
     if (error) editStore.fail(error);
     else editStore.clearError();
   };
-  // A pending timer always calls the latest render's resolver/props rather than a stale closure.
+  // A pending timer calls the latest render's function, not the one it was scheduled from.
+  const revalidateRef = useRef<() => void>(() => {});
   useEffect(() => {
-    correctiveValidationRef.current = revalidateCorrectedDraft;
+    revalidateRef.current = revalidateCorrectedDraft;
   });
 
   const setDraft = (next: unknown) => {
     if (loadingRef.current) return;
     const wasError = editStore.getSnapshot().status === "error";
     editStore.setDraft(next);
-    if (!wasError) return; // initial typing remains validation-free
+    if (!wasError) return; // No validation while typing until a save has failed.
     clearCorrectiveTimer();
     correctiveTimerRef.current = window.setTimeout(
-      () => correctiveValidationRef.current(),
+      () => revalidateRef.current(),
       CORRECTIVE_VALIDATION_DELAY_MS
     );
   };
@@ -223,97 +204,93 @@ export function useCellEditing<T>(args: {
   const cancelEdit = () => {
     if (loadingRef.current) return;
     clearCorrectiveTimer();
-    editStore.cancel(); // abandon — no commit
+    editStore.cancel();
     returnFocus();
   };
 
-  // Explicit validation failures keep the editor open; implicit failures discard the draft so an
-  // outside click cannot trap focus. Accepted values move to the pending overlay while the consumer
-  // persists them. Returns whether the editor closed.
-  const startCommit = (implicit: boolean): boolean => {
-    if (loadingRef.current) return false;
-    // Enter/Tab/blur never wait for the debounce: validate the latest draft immediately.
-    clearCorrectiveTimer();
-    const snap = editStore.getSnapshot();
-    if (snap.status === "idle") return false;
-    const { cell, draft } = snap;
+  // Hand an accepted value to the consumer. The pending overlay shows it until the save settles.
+  // On failure the overlay flashes and the value reverts. The draft is already gone.
+  const persist = (update: CellCommit<T>, column: Column<T>) => {
+    const handler = column.onCommit ?? onCellCommit;
+    if (!handler) return;
+    const { rowId, columnId, nextValue } = update;
 
-    const resolved = resolveDraft(cell, draft, snap.rowId);
-    if (!resolved) {
-      // The row/column may return after a fetch. Keep the draft until an explicit discard.
-      return false;
-    }
-    const { col, row, rowId, previousValue, editCtx, nextValue } = resolved;
-    if (Object.is(nextValue, previousValue)) {
-      editStore.succeed(); // nothing changed — no-op close (validate is NOT consulted)
-      return true;
-    }
-
-    // Synchronous validation gate — only on a real change. A returned message REJECTS the commit.
-    const error = col.validate?.(nextValue, editCtx);
-    if (error) {
-      if (implicit)
-        editStore.cancel(); // click-away on an invalid draft → discard + close
-      else editStore.fail(error); // explicit save → keep the editor open + surface the error
-      return false;
-    }
-
-    editStore.succeed(); // accepted → close the editor NOW (hand off to the pending overlay)
-
-    const handler = col.onCommit ?? onCellCommit;
-    if (!handler) return true; // nowhere to persist
-
-    const update: CellCommit<T> = {
-      rowId,
-      row,
-      columnId: col.id,
-      previousValue,
-      nextValue,
-    };
-    const handleCommitError = (error: unknown) => {
-      // Preserve the built-in behavior first so a consumer callback cannot prevent rollback/flash.
-      pendingStore.setError(rowId, col.id);
+    const onFailure = (error: unknown) => {
+      // The built-in rollback and flash come first, so a throwing consumer callback can't
+      // prevent them.
+      pendingStore.setError(rowId, columnId);
       window.setTimeout(
-        () => pendingStore.clear(rowId, col.id),
+        () => pendingStore.clear(rowId, columnId),
         ERROR_FLASH_MS
       );
       onCellCommitError?.({ update, error });
     };
 
-    pendingStore.setPending(rowId, col.id, nextValue); // optimistic
+    pendingStore.setPending(rowId, columnId, nextValue);
     let result: Promise<void> | void;
     try {
       result = handler(update);
     } catch (error) {
-      handleCommitError(error);
-      return true;
+      onFailure(error);
+      return;
     }
     Promise.resolve(result)
-      .then(() => pendingStore.clear(rowId, col.id)) // persisted → value flows back, overlay clears
-      .catch(handleCommitError); // revert + flash; the draft is discarded
+      .then(() => pendingStore.clear(rowId, columnId))
+      .catch(onFailure);
+  };
+
+  // Validate the draft and close the editor. Returns whether the editor closed.
+  //
+  // A failed validation keeps the editor open on an explicit save, so the user can fix the value.
+  // On an implicit save it discards the draft, so a click elsewhere can never trap focus.
+  const startCommit = (implicit: boolean): boolean => {
+    if (loadingRef.current) return false;
+    // Enter, Tab, and blur validate the latest draft now. They don't wait for the debounce.
+    clearCorrectiveTimer();
+    const edit = editStore.getSnapshot();
+    if (edit.status === "idle") return false;
+
+    const resolved = resolveDraft(edit);
+    // The row or column may come back after a fetch, so the draft stays until it is discarded.
+    if (!resolved) return false;
+    const { column, row, rowId, previousValue, editCtx, nextValue } = resolved;
+
+    // An unchanged value closes the editor without validating or saving.
+    if (Object.is(nextValue, previousValue)) {
+      editStore.succeed();
+      return true;
+    }
+
+    const error = column.validate?.(nextValue, editCtx);
+    if (error) {
+      if (implicit) editStore.cancel();
+      else editStore.fail(error);
+      return false;
+    }
+
+    editStore.succeed();
+    persist(
+      { rowId, row, columnId: column.id, previousValue, nextValue },
+      column
+    );
     return true;
   };
 
-  // Explicit commit-in-place (`ctx.commit` / select pick). On a rejected validation the editor stays
-  // open and FOCUSED so the user can fix it — so only return focus to the grid when it actually closed.
+  // Focus returns to the grid only if the editor closed. After a failed validation the editor is
+  // still open and keeps focus.
   const commitCell = () => {
     if (startCommit(false)) returnFocus();
   };
 
-  // Implicit commit (blur / outside-click). Valid → save + close; invalid → discard + close. Either
-  // way, preserve the outside focus destination rather than returning focus to the grid.
+  // Focus has already moved to wherever the user clicked or tabbed, so it is left there.
   const commitImplicit = () => {
     startCommit(true);
   };
 
-  // Commit (optimistically), then advance the focused cell — Enter→down, Tab→right. We do NOT wait
-  // for the async: the user moves on immediately; a later failure reverts + flashes that cell. A
-  // rejected validation keeps the editor open — DON'T move or return focus (the editor holds it).
+  // The move doesn't wait for the save. If the save fails later, that cell reverts and flashes.
   const commitAndMove = (dir: Direction) => {
-    const snap = editStore.getSnapshot();
-    const fromCell =
-      snap.status === "idle" ? null : resolveCell(snap.cell, snap.rowId);
-    if (!startCommit(false)) return; // invalid explicit save → stay open, don't move
+    const fromCell = activeEditCell(editStore.getSnapshot(), rowIndexById);
+    if (!startCommit(false)) return;
     returnFocus();
     if (fromCell) {
       const next = stepCoord(fromCell, dir, geom);
@@ -322,8 +299,9 @@ export function useCellEditing<T>(args: {
     }
   };
 
-  // A custom editor may retain its first context (e.g. a delayed save). Delegate to the latest
-  // committed render so resumed actions resolve current row identities, values and callbacks.
+  // A custom editor may keep the callbacks from its first render, for a delayed save for
+  // example. The returned API is therefore stable and calls through to the latest committed
+  // render, so a kept callback still sees current rows, values, and props.
   const latestApiRef = useRef<CellEditingApi | null>(null);
   useLayoutEffect(() => {
     latestApiRef.current = {

@@ -5,6 +5,7 @@ import {
   cellViewportRect,
   dragBounds,
   dropIndexAtX,
+  firstSelectableCell,
   rangeFillRects,
   rangeToZoneRects,
   reorderWithinZone,
@@ -691,5 +692,30 @@ describe("scrollOffsetsForCell", () => {
       scrollLeft: 0,
       scrollTop: 0,
     });
+  });
+});
+
+describe("firstSelectableCell", () => {
+  it("is the first row of the first selectable column", () => {
+    expect(firstSelectableCell(geom)).toEqual({ rowIndex: 0, columnId: "L0" });
+    const actionFirst: GridGeometry = {
+      ...geom,
+      placement: (id) =>
+        id === "L0" ? { ...COLS[id], selectable: false } : COLS[id],
+    };
+    expect(firstSelectableCell(actionFirst)).toEqual({
+      rowIndex: 0,
+      columnId: "C0",
+    });
+  });
+
+  it("is null without rows or without a selectable column", () => {
+    expect(firstSelectableCell({ ...geom, rowCount: 0 })).toBeNull();
+    expect(
+      firstSelectableCell({
+        ...geom,
+        placement: (id) => ({ ...COLS[id], selectable: false }),
+      })
+    ).toBeNull();
   });
 });
