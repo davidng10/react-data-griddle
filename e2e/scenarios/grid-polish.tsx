@@ -104,8 +104,7 @@ export default function GridPolish() {
           {
             width: w,
             height: h,
-            "--dgr-cell-border-color": "#ff00ff",
-            "--dgr-header-border-color": "#00ffff",
+            "--dgr-border-color": "#ff00ff",
             ...(textBox && { "--dgr-font-family": `"Box ${textBox}"` }),
           } as React.CSSProperties
         }

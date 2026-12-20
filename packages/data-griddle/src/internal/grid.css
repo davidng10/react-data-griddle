@@ -178,7 +178,7 @@ textarea.dgr-editor-input {
 
 /* Low specificity visual defaults. */
 :where(.dgr-root) {
-  border: 1px solid var(--dgr-header-border-color, #e7e5e4);
+  border: 1px solid var(--dgr-border-color, #e7e5e4);
   border-radius: var(--dgr-border-radius, 4px);
 }
 :where(.dgr-root, .dgr-editor-host) {
@@ -194,7 +194,7 @@ textarea.dgr-editor-input {
   background: var(--dgr-background, #fff);
 }
 :where(.dgr-cell, .dgr-header-cell) {
-  border-left: 1px solid var(--dgr-cell-border-color, #f0efee);
+  border-left: 1px solid var(--dgr-border-color, #e7e5e4);
 }
 :where(.dgr-pending-cell) {
   /* Cover the value while leaving the underlying cell's dividers visible. */
@@ -206,14 +206,13 @@ textarea.dgr-editor-input {
 }
 :where(.dgr-header-cell) {
   font-weight: var(--dgr-header-font-weight, 600);
-  border-left-color: var(--dgr-header-border-color, #e7e5e4);
 }
 :where(.dgr-header-cell, .dgr-header-row, .dgr-gutter-header) {
-  border-bottom: 1px solid var(--dgr-frozen-divider-color, #d6d3d1);
+  border-bottom: 1px solid var(--dgr-border-color, #e7e5e4);
 }
 /* Dividers belong to the following cell; the frame owns the outer edges. */
 :where(.dgr-cell, .dgr-gutter-cell) {
-  border-top: 1px solid var(--dgr-cell-border-color, #f0efee);
+  border-top: 1px solid var(--dgr-border-color, #e7e5e4);
 }
 :where(.dgr-cell[aria-colindex="1"], .dgr-header-cell[aria-colindex="1"]) {
   border-left: 0;
@@ -257,7 +256,7 @@ textarea.dgr-editor-input {
   line-height: 1;
 }
 :where(.dgr-pending-track) {
-  stroke: var(--dgr-header-border-color, #e7e5e4);
+  stroke: var(--dgr-border-color, #e7e5e4);
 }
 :where(.dgr-pending-stroke) {
   stroke: var(--dgr-pending-color, #2563eb);
@@ -339,7 +338,7 @@ select.dgr-editor-input {
 }
 .dgr-draft-discard {
   margin: 0;
-  border: 1px solid var(--dgr-cell-border-color, #d6d3d1);
+  border: 1px solid var(--dgr-border-color, #e7e5e4);
   border-radius: 3px;
   padding: 3px 8px;
   font: inherit;
@@ -356,16 +355,16 @@ select.dgr-editor-input {
 }
 
 :where(.dgr-body) {
-  box-shadow: 0 1px 0 0 var(--dgr-cell-border-color, #f0efee);
+  box-shadow: 0 1px 0 0 var(--dgr-border-color, #e7e5e4);
 }
 :where(.dgr-zone[data-closing-wall] > .dgr-header-row) {
-  box-shadow: 1px 0 0 0 var(--dgr-header-border-color, #e7e5e4);
+  box-shadow: 1px 0 0 0 var(--dgr-border-color, #e7e5e4);
 }
 :where(.dgr-zone[data-closing-wall] > .dgr-body) {
   box-shadow:
-    1px 0 0 0 var(--dgr-cell-border-color, #f0efee),
-    0 1px 0 0 var(--dgr-cell-border-color, #f0efee),
-    1px 1px 0 0 var(--dgr-cell-border-color, #f0efee);
+    1px 0 0 0 var(--dgr-border-color, #e7e5e4),
+    0 1px 0 0 var(--dgr-border-color, #e7e5e4),
+    1px 1px 0 0 var(--dgr-border-color, #e7e5e4);
 }
 
 /* Accessibility helpers have no geometry and do not duplicate cell content. */

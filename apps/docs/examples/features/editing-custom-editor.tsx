@@ -65,7 +65,7 @@ function StatusEditor({ ctx }: { ctx: CellEditContext<Member> }) {
             padding: 4,
             listStyle: "none",
             background: "var(--dgr-editor-background, #fff)",
-            border: "1px solid var(--dgr-header-border-color, #e7e5e4)",
+            border: "1px solid var(--dgr-border-color, #e7e5e4)",
             borderRadius: 4,
             boxShadow: "var(--dgr-editor-shadow)",
           }}
