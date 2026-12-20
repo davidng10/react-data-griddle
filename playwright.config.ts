@@ -17,6 +17,8 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // Linux smooths text in colour on some layers and in grey on others, which shifts glyph edges.
+    launchOptions: { args: ["--disable-lcd-text"] },
   },
   webServer: {
     command:

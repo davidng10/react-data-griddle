@@ -285,37 +285,40 @@ textarea.dgr-editor-input {
   border: 0;
   outline: none;
   font: inherit;
-  --dgr-editor-line-height: 1.4;
-  line-height: var(--dgr-editor-line-height);
+  --dgr-editor-inset: max(
+    1px,
+    calc((var(--dgr-editor-row-height, 32px) - 1.4em) / 2)
+  );
+  line-height: calc(
+    var(--dgr-editor-row-height, 32px) - 2 * var(--dgr-editor-inset)
+  );
   background: transparent;
   color: inherit;
   border-radius: 0;
 }
+/* Whole-pixel insets leave a line as odd or even as the row's, so the browser rounds the text to
+   the same pixel as the cell's whatever the font. */
+@supports (width: round(1px, 1px)) {
+  .dgr-editor-input {
+    --dgr-editor-inset: max(
+      1px,
+      round((var(--dgr-editor-row-height, 32px) - 1.4em) / 2, 1px)
+    );
+  }
+}
 textarea.dgr-editor-input {
   padding: var(
     --dgr-editor-padding,
-    max(
-        0px,
-        calc(
-          var(--dgr-editor-row-height, 32px) / 2 -
-            var(--dgr-editor-line-height) * 0.5em
-        )
-      )
-      var(--dgr-cell-padding-inline, 10px)
-      max(
-        0px,
-        calc(
-          var(--dgr-editor-row-height, 32px) / 2 - 1px -
-            var(--dgr-editor-line-height) * 0.5em
-        )
-      )
+    var(--dgr-editor-inset) var(--dgr-cell-padding-inline, 10px)
+      calc(var(--dgr-editor-inset) - 1px)
   );
 }
+/* On the right, room for the arrow (12px) and a 6px gap inside the same inline padding. */
 select.dgr-editor-input {
   padding: var(
     --dgr-editor-padding,
-    1px calc(var(--dgr-cell-padding-inline, 10px) + 18px) 0
-      var(--dgr-cell-padding-inline, 10px)
+    var(--dgr-editor-inset) calc(var(--dgr-cell-padding-inline, 10px) + 18px)
+      calc(var(--dgr-editor-inset) - 1px) var(--dgr-cell-padding-inline, 10px)
   );
 }
 :where(.dgr-editor-chevron) {

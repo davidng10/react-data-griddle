@@ -15,6 +15,22 @@ const rectOf = (locator: Locator) =>
     return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   });
 
+// Odd and even rows against odd and even text boxes: each pairing rounds the text differently.
+const TEXT_CASES = [32, 33, 44, 45].flatMap((rh) =>
+  [15, 16].map((textBox) => ({ rh, textBox }))
+);
+
+const expectTextBox = (cell: Locator, height: number) =>
+  expect
+    .poll(() =>
+      cell.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().height;
+      })
+    )
+    .toBe(height);
+
 test("outlines sit on the cell walls without growing the scroll area", async ({
   page,
 }) => {
@@ -192,24 +208,31 @@ test("the last column and last row are closed without growing the scroll area", 
   ).toBe(0);
 });
 
-for (const rh of [32, 44]) {
-  test(`the built-in editor opens on the cell's walls without moving the text (row height ${rh})`, async ({
+for (const { rh, textBox } of TEXT_CASES) {
+  test(`the built-in editor opens on the cell's walls without moving the text (row height ${rh}, ${textBox}px text box)`, async ({
     page,
   }) => {
-    await page.goto(`/?s=grid-polish&frozen=1&gutter=1&rh=${rh}`);
+    await page.goto(
+      `/?s=grid-polish&frozen=1&gutter=1&rh=${rh}&textbox=${textBox}`
+    );
     const grid = page.getByRole("grid", { name: "Polish" });
     const host = page.locator(".dgr-editor-host");
     for (const name of ["City 2", "Name 2", "Notes 5"]) {
       const lastRow = name === "Notes 5";
       const cell = grid.getByRole("gridcell", { name, exact: true });
+      await expectTextBox(cell, textBox);
       await cell.click();
       const ring = await rectOf(grid.locator(".dgr-focus-ring"));
-      const text = await cell.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const r = range.getBoundingClientRect();
-        return { left: r.left, middle: (r.top + r.bottom) / 2 };
-      });
+      await page.mouse.move(0, 0);
+      const c = await rectOf(cell);
+      const clip = {
+        x: c.left + 2,
+        y: c.top + 2,
+        width: c.right - c.left - 6,
+        height: c.bottom - c.top - 4,
+      };
+      const before = await inkBounds(page, clip);
+      expect(before).not.toBeNull();
       await page.keyboard.press("Enter");
       const frame = await rectOf(host);
       expect(frame.left).toBe(ring.left);
@@ -217,37 +240,29 @@ for (const rh of [32, 44]) {
       expect(frame.right).toBe(ring.right);
       expect(frame.bottom - ring.bottom).toBe(lastRow ? 1 : 0);
       await expect(host).toHaveCSS("border-top-width", "1px");
-      const draft = await host.locator("textarea").evaluate((el) => {
-        const s = getComputedStyle(el);
-        const r = el.getBoundingClientRect();
-        return {
-          left: r.left + parseFloat(s.paddingLeft),
-          middle:
-            r.top + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2,
-        };
-      });
-      for (const shift of [
-        draft.left - text.left,
-        draft.middle - text.middle,
-      ]) {
-        if (name === "City 2") expect(Math.abs(shift)).toBeLessThan(0.5);
-        else expect(Math.abs(shift)).toBeLessThanOrEqual(1);
-      }
+      await page.keyboard.press("End");
+      const after = await inkBounds(page, clip);
+      expect(after).not.toBeNull();
+      expect(after!.top - before!.top).toBe(0);
+      expect(Math.abs(after!.left - before!.left)).toBeLessThanOrEqual(
+        name === "City 2" ? 0 : 1
+      );
       await page.keyboard.press("Escape");
     }
   });
 }
 
-for (const rh of [32, 33, 44, 45]) {
-  test(`the select editor's arrow mirrors the text inset (row height ${rh})`, async ({
+for (const { rh, textBox } of TEXT_CASES) {
+  test(`the select editor's arrow mirrors the text inset (row height ${rh}, ${textBox}px text box)`, async ({
     page,
   }) => {
-    await page.goto(`/?s=grid-polish&select=1&rh=${rh}`);
+    await page.goto(`/?s=grid-polish&select=1&rh=${rh}&textbox=${textBox}`);
     const grid = page.getByRole("grid", { name: "Polish" });
     const host = page.locator(".dgr-editor-host");
     const cell = grid
       .getByRole("gridcell", { name: "Team", exact: true })
       .nth(1);
+    await expectTextBox(cell, textBox);
     await cell.click();
     await page.mouse.move(0, 0);
     const ring = await rectOf(grid.locator(".dgr-focus-ring"));
@@ -288,10 +303,7 @@ for (const rh of [32, 33, 44, 45]) {
     );
     expect(hit).toBe("SELECT");
 
-    const after = await inkBounds(page, clip);
-    expect(after).not.toBeNull();
-    expect(after!.left - before!.left).toBe(0);
-    expect(after!.top - before!.top).toBe(0);
+    expect(await inkBounds(page, clip)).toEqual(before);
 
     await select.selectOption("Nobody");
     await expect(host.locator(".dgr-editor-error")).toBeVisible();
