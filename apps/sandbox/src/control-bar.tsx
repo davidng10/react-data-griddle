@@ -4,16 +4,20 @@ import { ControlSlotContext } from "./control-slot";
 import { LAYOUT_IDS } from "./url-state";
 
 import type { ReactNode } from "react";
-import type { LayoutId } from "./url-state";
+import type { LayoutId, Theme } from "./url-state";
 
 export function ControlBar({
   layout,
   onLayoutChange,
+  theme,
+  onThemeChange,
   onRemount,
   children,
 }: {
   layout: LayoutId;
   onLayoutChange(layout: LayoutId): void;
+  theme: Theme;
+  onThemeChange(theme: Theme): void;
   onRemount(): void;
   children: ReactNode;
 }) {
@@ -36,6 +40,16 @@ export function ControlBar({
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={theme === "dark"}
+            onChange={(event) =>
+              onThemeChange(event.target.checked ? "dark" : "light")
+            }
+          />{" "}
+          Dark
         </label>
         <button type="button" onClick={onRemount}>
           Remount
