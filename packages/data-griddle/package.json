@@ -1,6 +1,6 @@
 {
   "name": "data-griddle",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A virtualized React data grid with editing, frozen columns and customizable styles.",
   "license": "MIT",
   "type": "module",
